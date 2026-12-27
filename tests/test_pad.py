@@ -1,5 +1,6 @@
 import unittest
 from tools.pad import Pad
+from tools.pad_audio import Events
 
 
 class Sink:
@@ -14,6 +15,22 @@ class Sink:
 
 
 class KeyboardTests(unittest.TestCase):
+    def test_sound_sequence(self):
+        events=Events()
+        def observe(n,sfx):
+            return events.accept(dict(event=n,effect=sfx))
+        self.assertIsNone(observe(253,3))  # Don't play a stale sound on connect.
+        self.assertIsNone(observe(253,3))
+        self.assertEqual(observe(254,1),1)
+        self.assertEqual(observe(255,1),1)
+        self.assertEqual(observe(0,6),6)
+        self.assertEqual(observe(3,4),4)
+        self.assertEqual(events.skipped,2)
+        self.assertIsNone(observe(4,99))
+        self.assertIsNone(observe(0,0))    # Hardware reset.
+        self.assertEqual(observe(1,5),5)
+        self.assertEqual(events.skipped,2)
+
     def test_press_release_and_chord(self):
         sink=Sink()
         pad=Pad(sink)

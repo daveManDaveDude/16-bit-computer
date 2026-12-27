@@ -18,7 +18,9 @@ archive with **Load HDMI Sound.cmd**, use the current loader instead. The
 [experimental HDMI audio transmitter](docs/audio.md) lost sync on the TV.
 Either user button starts automatic fire and steers. Tap both for Nova. Hold both about
 one second to pause or two and a half seconds for Beacon. The optional
-**FPGA Controller.cmd** window accepts PC keys while focused. This build
+**FPGA Controller.cmd** window accepts PC keys while focused. Choose speakers
+or headphones there, then press **M** to play the Tang's effects through the
+PC while keeping the TV picture on HDMI 2. This build
 uses volatile SRAM. Reload after power loss.
 
 **The Tang can compile its own compiler.** After loading the FPGA, close

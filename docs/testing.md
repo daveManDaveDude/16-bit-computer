@@ -100,6 +100,12 @@ The development flag `--load-audio` tests an experimental transmitter
 that lost sync on HDMI 2. It checks the mixer output and sample counter. See
 [the audio guide](audio.md) for receiver tests and limits.
 
+On Windows, `python -m tests.controller_check` runs an opt-in test of the
+actual controller window with a simulated board and silent audio buffers.
+It checks all eight output handles, a retrigger, event-counter rollover,
+mute, re-enable and shutdown. It needs an available PC playback device.
+The ordinary test suite compares the PCM data without opening a device.
+
 The test first compares 1,000 individual retirements and each RAM write
 against the Python CPU. It then drives the desktop and game traces over
 the Gowin user scan register. Each frame checks PC, registers, stack

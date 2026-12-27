@@ -12,6 +12,28 @@ Different effects overlap. A browser can resample the output to match its
 audio device and its scheduling differs from the FPGA by up to a frame.
 No music or recorded samples are required.
 
+## PC sound while playing on the Tang
+
+Run **FPGA Controller.cmd** with the board already showing the game. Use
+the output menu to choose speakers or headphones connected to the PC.
+**M** or **PC sound off** turns on the effects. Click **Test** to hear the
+launch sound. You can still play with the two physical buttons. If the TV
+is showing the Tang's HDMI input, the PC's own HDMI audio may be inaudible.
+Choose a different output in the controller in that case.
+
+Sound starts muted. It uses the selected Windows output for this program
+only. The controller never changes the system volume or default device.
+In Orbit BASIC, the M key types a letter. Use the on-screen sound button.
+Mute, then enable sound again if a device has been disconnected.
+
+The Windows controller polls the eight-bit event number and most recent
+SFX code over USB. It synthesizes the same 48 kHz, signed stereo samples
+and keeps a separate buffer per effect. Repeated events restart one voice.
+When multiple SFX writes occur between polls only the last one is visible.
+The timing depends on USB and the Windows mixer. The FPGA continues to run
+the entire game if you close the controller. See the [controller source](../tools/pad_audio.py)
+and the Windows [waveOut API](https://learn.microsoft.com/en-us/windows/win32/api/mmeapi/nf-mmeapi-waveoutopen).
+
 ## Inspect a sound
 
 Choose **Machine → Audio → Inspect a voice**. Leave the selector on **Last**

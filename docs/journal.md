@@ -305,3 +305,18 @@ without registering a proprietary tool licence.
   remains unresolved. Restored the video-only A2E9 and the owner confirmed
   a stable picture again on HDMI 2. Withdrew the audio configuration from
   the portable ZIP. Keep the experimental sources and tests for diagnosis.
+
+### PC audio without changing the stable board
+
+* Measured 400 USB port reads on A2E9 while leaving the game running.
+  Median 0.268 ms, 99th percentile 0.375 ms, no status errors. The port
+  reports one SFX code and an eight-bit sequence counter. In the recorded
+  flight 438 writes occurred in 413 separate game frames. A polling host
+  can miss earlier effects in a burst. It never needs to stop the CPU.
+* Added a controller output selector and eight WinMM voices. All 106,496
+  stereo pairs matched the browser. A silent retrigger test initially
+  returned error 33. The flag for a queued wave header is 0x10. Corrected
+  the flag and retested eight buffers at once, including reuse of a playing
+  buffer and closure while active. Verified the actual hidden controller
+  window with a simulated port crossing from 255 to 0. No audio was sent
+  to the TV and no system sound setting changed.

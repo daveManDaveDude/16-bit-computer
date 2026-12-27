@@ -27,6 +27,12 @@ the window releases the keys. The board times out missing input after
 300 ms. Only one program can use the debugger at a time. Close the controller
 before reloading or running hardware tests.
 
+For [PC sound](audio.md), choose the PC's speakers or headphones in the
+controller window and click **PC sound off** to enable it. **Test** plays
+the launch sound. The **M** shortcut toggles sound outside Orbit BASIC.
+Physical button play works with this window open or closed. The controller
+must stay open for PC sound. No sound travels over the Tang's HDMI cable.
+
 The key panels also respond to the mouse. **F5** freezes and resumes the
 processor, **F7** steps one instruction and **F8** steps to the next frame.
 The instruction register, program counter and frame number update live.

@@ -6,6 +6,7 @@ import time
 
 from .board import connect
 from .fpga import BUILD
+from . import pad_audio
 
 
 BINDINGS = {"left":1, "a":1, "right":2, "d":2, "space":4, "z":4,
@@ -112,6 +113,72 @@ def window(board):
     metrics.pack(fill="x",pady=(18,5))
     detail = label(body,"",10,muted,mono=True)
     detail.pack(fill="x")
+    audio_row=tk.Frame(body,bg=body.cget("bg"))
+    audio_row.pack(fill="x",pady=(14,0))
+    sound=None
+    sound_device=-1
+    sound_key=False
+    def mute():
+        nonlocal sound
+        if sound is not None:
+            sound.close()
+            sound=None
+        speaker.configure(text="M   PC sound off",fg=muted)
+        listen.configure(state="disabled")
+
+    def sound_error(exc):
+        mute()
+        messagebox.showerror("Genesis PC sound",str(exc),parent=root)
+
+    def enable():
+        nonlocal sound
+        try:
+            sound=pad_audio.Output(sound_device)
+            speaker.configure(text="M   PC sound on",fg=mint)
+            listen.configure(state="normal")
+        except OSError as exc:
+            sound_error(exc)
+
+    def toggle_sound():
+        if sound is None:
+            enable()
+        else:
+            mute()
+
+    def test_sound():
+        if sound is not None:
+            try:
+                sound.play(5)
+            except OSError as exc:
+                sound_error(exc)
+
+    def choose_device(index,name):
+        nonlocal sound_device
+        sound_device=index
+        device.configure(text=name+"  ▾")
+        if sound is not None:
+            mute()
+            enable()
+
+    def populate():
+        options.delete(0,"end")
+        try:
+            for i,name in pad_audio.devices().items():
+                options.add_command(label=name,command=lambda i=i,n=name:choose_device(i,n))
+        except OSError:
+            options.add_command(label="No audio device",state="disabled")
+
+    appearance=dict(takefocus=False,pady=5,font=("Segoe UI",10,"bold"),relief="flat",
+                    borderwidth=0,bg="#252d38",fg=muted,activebackground="#345249",
+                    activeforeground=mint,cursor="hand2")
+    speaker=tk.Button(audio_row,text="M   PC sound off",command=toggle_sound,width=16,**appearance)
+    speaker.pack(side="left")
+    device=tk.Menubutton(audio_row,text="Windows default  ▾",anchor="w",padx=12,**appearance)
+    options=tk.Menu(device,tearoff=False,postcommand=populate)
+    device.configure(menu=options)
+    device.pack(side="left",padx=8,fill="x",expand=True)
+    listen=tk.Button(audio_row,text="Test",command=test_sound,width=9,state="disabled",**appearance)
+    listen.pack(side="right")
     actions = tk.Frame(body,bg=body.cget("bg"))
     actions.pack(fill="x",pady=(16,0))
     frozen = False
@@ -124,6 +191,7 @@ def window(board):
         if not alive:
             return
         alive = False
+        mute()
         with suppress(OSError):
             pad.clear()
             if frozen:
@@ -166,10 +234,28 @@ def window(board):
     label(actions,"Alt+F4  Close",9,muted).pack(side="right")
 
     def press(e):
+        nonlocal sound_key
+        if e.keysym.lower()=="m" and not pad.typing:
+            if not sound_key:
+                sound_key=True
+                toggle_sound()
+            return "break"
         if e.keysym in ("F5","F7","F8","F10"):
             debug(e.keysym)
             return "break"
         pad.press(e.keysym,e.char)
+
+    def release(e):
+        nonlocal sound_key
+        if e.keysym.lower()=="m":
+            sound_key=False
+        pad.release(e.keysym)
+
+    def focus_out(e):
+        nonlocal sound_key
+        if e.widget==root and alive:
+            sound_key=False
+            pad.clear()
 
     def refresh():
         nonlocal last_read, display
@@ -186,9 +272,16 @@ def window(board):
                     box.configure(bg=bg)
                     title.configure(bg=bg,fg=mint if on else paper)
                     desc.configure(bg=bg,fg=paper if on else muted)
-            if now-last_read>.125:
-                last_read = now
+            update=now-last_read>.125
+            if sound is not None or update:
                 ports = board.ports()
+                if sound is not None:
+                    try:
+                        sound.observe(ports)
+                    except OSError as exc:
+                        sound_error(exc)
+            if update:
+                last_read = now
                 cpu = board.cpu()
                 video = board.video()
                 typing = bool(ports["port"] & 256)
@@ -205,14 +298,14 @@ def window(board):
                 status.configure(text="Check FPGA" if problem else label_text,fg=ember if problem or frozen else mint)
                 metrics.configure(text=f"PC {cpu['pc']:04X}   IR {cpu['ir']:04X}   A {cpu['a']:04X}   X {cpu['x']:04X}   SP {cpu['sp']:02d}   RP {cpu['rp']:02d}   FRAME {video['ticks']:05d}")
                 detail.configure(text=f"{video['cost']:5d} instructions   {video['count']:3d} objects   Scan {video['picture']:04X}   FX {ports['effect']:02d}")
-            root.after(9,refresh)
+            root.after(5 if sound is not None else 9,refresh)
         except (OSError,TimeoutError) as exc:
             messagebox.showerror("Genesis USB link",str(exc),parent=root)
             close()
 
     root.bind("<KeyPress>",press)
-    root.bind("<KeyRelease>",lambda e:pad.release(e.keysym))
-    root.bind("<FocusOut>",lambda e:pad.clear() if e.widget==root and alive else None)
+    root.bind("<KeyRelease>",release)
+    root.bind("<FocusOut>",focus_out)
     root.protocol("WM_DELETE_WINDOW",close)
     root.after(0,refresh)
     root.mainloop()

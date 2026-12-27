@@ -7,6 +7,7 @@ from genesis.art import assets
 from genesis.machine import Machine
 from genesis.video import render
 from tools.build import cartridge
+from tools.pad_audio import voice
 from tools.fpga import BUILD, run
 
 TERC4 = {int(bits, 2):i for i,bits in enumerate((
@@ -60,6 +61,13 @@ class SoundTests(unittest.TestCase):
 
     def test_voices(self):
         self.assertIn("PASS 35,000",simulate("effects",["effects"]))
+
+    def test_controller_pcm(self):
+        # The controller's independent, standard-library PCM generator.
+        # The last two words in each JS voice vector are left and right.
+        raw=(BUILD/"voices.bin").read_bytes()
+        stereo=b"".join(raw[i+28:i+32] for i in range(0,len(raw),32))
+        self.assertEqual(b"".join(voice(i) for i in range(1,9)),stereo)
 
     def test_nand_voices(self):
         layout=Struct("<HHIIHHIIHHHH")

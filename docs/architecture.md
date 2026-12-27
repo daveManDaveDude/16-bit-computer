@@ -97,6 +97,8 @@ pickup and game over. The browser and the experimental HDMI sound build
 synthesize the same [eight voices](audio.md). FPGA status exposes the
 latest event and an eight-bit event count. The audio variant also reports
 a sample counter and a decay indicator for non-silent output.
+The released A2E9 build keeps video-only signalling. The Windows controller
+can play the latest SFX event through a chosen PC audio endpoint over USB.
 
 The 128-bit user scan returns a 0x4716 signature and seven little-endian
 16-bit fields. A request selects the next coherent snapshot. The host
