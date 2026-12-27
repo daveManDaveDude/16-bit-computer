@@ -27,7 +27,12 @@ class Fabric {
         this.values[1]=1;
         this.marked=new Uint32Array(this.size);
         this.time=0;
-        this.parents=new Uint16Array(net.gates.flat());
+        // A full ROM read column has more than 65,536 wires.
+        const Index=this.size>65536?Uint32Array:Uint16Array;
+        this.parents=new Index(net.gates.length*2);
+        for(let i=0;i<net.gates.length;i++){
+            this.parents[i*2]=net.gates[i][0];this.parents[i*2+1]=net.gates[i][1];
+        }
         this.loads=Array.from({length:this.size},()=>[]);
         this.names=new Map();
         for (const [name,bus] of Object.entries(net.names)) {

@@ -156,6 +156,18 @@ The rest of the address space and the fixed ROMs use indexed lookups.
 The delay model has no analogue effects, physical wire lengths or FPGA
 clock calibration.
 
+**Trace read bus** opens a separate diagnostic circuit over a snapshot of
+the actual stored bits. It expands a single bit position for every word
+in the selected memory. Two decoders split the address into low and high
+halves. Their outputs meet at the word lines. Each selected cell drives
+an active-low term into a balanced read tree. The panel simulates an
+address change between two chosen rows with unit delays, including any
+temporary pulses on the row drivers. The 4,096-word read column contains
+20,993 NANDs, the 16,384-word program column 82,947, and a 32-slot stack
+column 202. The ROM includes the HALT-filled region beyond the cartridge.
+The inspector builds each circuit on first use. This keeps the ordinary
+instruction fetch and operand lookups compact.
+
 Both NAND engines use [Vesper's gate renderer](../web/raster.js) for the
 screen. Each bit of a 32-bit variable represents a different pixel.
 The beam circuit addresses the fixed sky and palette bands once. Object

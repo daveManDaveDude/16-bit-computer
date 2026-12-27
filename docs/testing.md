@@ -17,8 +17,10 @@ Add `--full` to run the two-generation compiler bootstrap and game build on
 the Python and RTL processors as well as the JavaScript instruction engine.
 The suite does not program a connected board. The package command checks
 every synthesis input against the manifest created by that build and compares
-the simulator ROM with the hardware initialization words. It reads back
-every compressed member. Use `python -m tools.gallery` to render captured
+the simulator ROM with the hardware initialization words. It recompiles
+the game, checks the artwork, demo and local document links, then reads
+back every compressed member. The ZIP includes the source tree, the
+board manifest and just the stable FPGA image. Use `python -m tools.gallery` to render captured
 frames from the recordings and `python -m tools.serve` for local development
 on 127.0.0.1 port 7616. The game needs no server when bundled.
 
@@ -28,6 +30,7 @@ on 127.0.0.1 port 7616. The game needs no server when bundled.
 | --- | --- |
 | [Core](../tests/test_core.py) | Directed and seeded programs plus boot, launch and a third frame of the compiled game run through the Python ISA, NAND circuit and Icarus RTL. Compare every retirement, address and relevant effect including stalled SHOW. |
 | [Storage](../tests/test_cells.py) | Truth tables, non-overlapping phases, unit-delay feedback, all 4096 RAM addresses, raster boundaries and button debounce. |
+| [Read buses](../tests/columns.js) | Sweep all 20,544 RAM, ROM and stack addresses. Check each bit position, one-hot selection, address wrap and timing reconstruction on the diagnostic read circuit. |
 | [Compiler](../tests/test_glimmer.py) | Calls, array access, recursion, flow control, unsigned arithmetic, edge cases and diagnostics. |
 | [Forge](../tests/test_forge.py) | Rebuild the compiler twice, then build the game. Compare Glimmer ROM words, symbols, data boundaries and work allocation against the Python seed. Include mutual recursion, diagnostics, cyclic includes and 144 seeded expressions. |
 | [Forge RTL](../tests/forge_tb.v) | Compile the minimal sprite on the Verilog CPU. In full mode the RTL executes both generations and builds Beacon with Sundiver. Check all words, RAM usage, data boundaries, token counts and exact retirement counts against the Python processor. |

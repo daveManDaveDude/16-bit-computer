@@ -41,8 +41,22 @@ coordinate. Choose **Trace stored bits** to watch the last store pass
 through a word of NAND latches. The master accepts the input during Load.
 The output changes during Transfer.
 
-Go back to **Memory** and choose **Find last write**. You are now just
-before the store. Read A in **Machine → Processor** and compare it with the
+Back in **Memory**, choose **Trace read bus**. The two decimal row numbers
+set up a read from the preceding word followed by a read from the selected
+one. The initial bit is one that differs if possible. Under **Watched
+signal**, choose **word line** to find the row enable, **cell bit** to read
+the stored Q, or **read bit** to follow it through the column gates. Try
+**Trace cell latch** to go directly to the same bit in the register.
+
+For a longer transition, choose **Program ROM** and address **0000**.
+Open **Trace read bus** and enter 16382 for **From row**, 0 for **To row**
+and 0 for **Bit**. Both words end in 1. Try **Find pulse** to locate a
+temporary change before the output settles. This separate diagnostic
+read uses the current memory contents. It leaves the CPU address pins,
+program and RAM unchanged.
+
+Return to **Work RAM**, select `pilot` and choose **Find last write**.
+You are now just before the store. Read A in **Machine → Processor** and compare it with the
 value still in RAM. A repeated store can leave the word unchanged. To
 break on the next visit, click its instruction address in **Source** and
 press **F5**. Click the address again to remove the breakpoint.

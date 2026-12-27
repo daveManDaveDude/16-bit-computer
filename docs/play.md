@@ -129,7 +129,9 @@ pause key. P leaves Beacon and the display running.
   Watch the master change on Load, then the output change on Transfer.
 * **Memory** shows RAM, both stacks, both display lists and the ROMs. Jump
   to a hex word address or pick a named variable. **Trace stored bits** shows
-  the last write to RAM or a stack slot. Use **Rendered RGB565** to pick
+  the last write to RAM or a stack slot. **Trace read bus** drives two
+  test addresses through the decoder for RAM, program ROM or either stack.
+  Use **Rendered RGB565** to pick
   a colour, then **Trace this pixel** to inspect its mixer inputs.
 * **Source** pairs a Glimmer line with its generated assembly. Click a line
   number or instruction address to add or clear a breakpoint. Follow PC

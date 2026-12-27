@@ -21,7 +21,7 @@ def main():
     args = ap.parse_args()
     check(sys.executable,"-m","tools.web")
     check(sys.executable,"-m","tools.bootstrap")
-    for name in ("simulator","rewind","desktop","gameplay","forge"):
+    for name in ("simulator","columns","rewind","desktop","gameplay","forge"):
         check("node",f"tests/{name}.js")
     check(sys.executable,"-m","unittest","discover","-v")
     check(sys.executable,"-m","tools.endurance",*([] if args.endurance else ["--limit","6"]),

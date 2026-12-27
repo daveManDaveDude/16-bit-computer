@@ -45,6 +45,13 @@ class LogicView {
             };
         }
         const comp=this.input("component");
+        for(const [id,key] of [["readFrom","from"],["readTo","to"],["readBit","bit"]]){
+            this.input(id).onchange=e=>{
+                const fields=probes.columns[probes.readers[this.part]];
+                fields[key]=Math.max(0,Math.min(+e.target.max,Math.round(+e.target.value)));
+                this.choose(this.part,this.signal,this.index);
+            };
+        }
         for(const name of Object.keys(this.categories))comp.add(new Option(name,name));
         comp.onchange=()=>this.choose(comp.value);
         this.input("signal").onchange=e=>this.pick(e.target.value,0);
@@ -112,6 +119,16 @@ class LogicView {
         this.input("vertical").value=this.probes.v;
         this.input("channel").hidden=block!=="link";
         const bank=this.probes.banks[name];
+        const readKey=this.probes.readers[name],column=this.probes.columns[readKey];
+        this.input("columnPins").hidden=!column;
+        if(column){
+            this.hw.select(column.to);
+            for(const [id,key] of [["readFrom","from"],["readTo","to"],["readBit","bit"]]){
+                this.input(id).max=(key==="bit"?column.width:column.depth)-1;
+                this.input(id).value=column[key];
+            }
+            this.input("readLatch").hidden=readKey==="rom";
+        }
         this.input("registerPin").hidden=name!=="Register latches";
         this.input("ramPin").hidden=!bank;
         if(bank){

@@ -403,3 +403,28 @@ without registering a proprietary tool licence.
   and the 3,180 game frames took 464.3 seconds. This establishes what
   reached the serializer inputs in simulation. The real TV check remains
   the separate evidence for a stable picture.
+
+### Memory columns and portable builds
+
+* The latch view showed a write, but an indexed read skipped the address
+  decoder entirely in the browser. Added a diagnostic bus that drives two
+  addresses into the same snapshot. It builds a full column on demand.
+  ROM alone uses 99,347 wires, so the old 16-bit wire numbers were too
+  small. Pick the array width by circuit size. Compared each previously
+  used circuit's full input list with the original wiring.
+* Swept all 20,544 addresses of program memory, work RAM and the two
+  stacks, then each bit position. In the browser the pilot variable led
+  from row 20 to its last write. Reading ROM from $3FFE to $0000 showed
+  418 transitions and a pulse on wire 99342 even though the selected
+  data bit started and ended high.
+* Extracted a fresh source archive at fb680d7 with no generated files.
+  Built both routes with seed 2. All 33 Python tests, the Node tests,
+  quick timed replay, formal targets and both routes passed. The stable
+  A2E9 file had SHA-256
+  `da51816ce7b449a262ca17c0a66be7901028a92121fbe5495a143969b066e53e`.
+  Both that image and the portable ZIP matched the originals byte for byte.
+* Expanded the portable ZIP to include the full source and illustrations,
+  keeping only the stable configuration. Check relative documentation
+  links inside the archive and include only reviewed source paths. Compare
+  the current source, artwork, program words and demonstration before
+  producing a release so stale files in build cannot silently change it.

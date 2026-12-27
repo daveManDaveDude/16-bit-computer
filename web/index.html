@@ -133,6 +133,14 @@
           </div>
         </div>
         <label id="ramPin" hidden>Cell address (decimal)<input id="cellAddress" type="number" min="0" max="4095" value="0"></label>
+        <div id="columnPins" hidden>
+          <div class="columnInputs">
+            <label>From row<input id="readFrom" type="number" min="0" aria-label="Previous read row"></label>
+            <label>To row<input id="readTo" type="number" min="0" aria-label="Read row"></label>
+            <label>Bit<input id="readBit" type="number" min="0" aria-label="Read bit"></label>
+          </div>
+          <button class="jump" id="readLatch">Trace cell latch ↗</button>
+        </div>
         <label>Watched signal<select id="signal"></select></label>
         <div id="bits"></div>
         <div id="gateInfo"></div>
@@ -165,7 +173,7 @@
         <div class="pages"><button id="pageL">← Previous</button><span id="pageInfo"></span><button id="pageR">Next →</button></div>
     </div>
     <aside class="panel memInspect"><div class="panelHead"><h2>Word inspector</h2></div>
-      <div class="pad"><div id="wordInfo"></div><button class="jump" id="traceWord">Trace stored bits ↗</button><button class="jump" id="writer" hidden>Find last write ↗</button><label>Glimmer symbol<select id="variables"></select></label><div id="watch"></div></div>
+      <div class="pad"><div id="wordInfo"></div><button class="jump" id="traceWord">Trace stored bits ↗</button><button class="jump" id="readPath" hidden>Trace read bus ↗</button><button class="jump" id="writer" hidden>Find last write ↗</button><label>Glimmer symbol<select id="variables"></select></label><div id="watch"></div></div>
     </aside>
   </section>
   <section class="view" id="studio">
@@ -219,6 +227,7 @@
   <p>Pick a component on the system bus. Logic lets you follow any CPU signal to its inputs. Replay shows one unit of delay per NAND. The instruction engine probes adjacent instructions each frame. NAND engine evaluates the CPU and display through gates. Timed NAND follows transitions through CPU logic and latches for every instruction. Try F7 in this slower mode.</p>
   <p>Drag the timing graph to freeze the live sample. Follow an input by clicking its name. Find pulse jumps to a wire that changes twice in one phase. Replay shows the changes in slow motion.</p>
   <p>Choose Display and Probe a pixel to trace a sprite through the colour mixer. Select TMDS lane to see the encoded output. Memory → Trace stored bits replays the last write to a RAM word or stack slot.</p>
+  <p>Choose Trace read bus in Memory to follow a bit through the row decoder and read gates. Change the two decimal row numbers to test an address transition on the current memory contents. Select word line to follow the row enable.</p>
   <p>Rewind holds the last 600 frames. Slide to a frame, then an instruction. Find drawing instruction follows a visible object back to its PUT. Find last write does the same for a RAM word. Use Call stack on Source to follow calls back to their Glimmer lines. Latest restores the original position. Run, Step or Frame continues from the selection and drops later history.</p>
   <p>Pause the simulator with F5, step with F7 or F10, or advance a frame with F8. F opens full screen. M toggles sound effects. The console keeps running while you inspect it.</p>
   <h3>Write a cartridge</h3>

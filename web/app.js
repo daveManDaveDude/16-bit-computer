@@ -621,6 +621,7 @@ let bank="ram",memAddr=0,pageBase=0;
 let names;
 indexSource();
 const cells=Object.fromEntries(Object.entries(probes.banks).map(([label,[name]])=>[name,label]));
+const readers=Object.fromEntries(Object.entries(probes.readers).map(([label,name])=>[name,label]));
 const rendered=()=>bank==="frame"||bank==="index";
 const pixelBank=()=>rendered()||bank==="sky";
 function bankData() {
@@ -646,6 +647,21 @@ $("writer").onclick=()=>{
     if(bank==="ram")showOrigin(cpu.storeAt[memAddr],"Write to $"+hex(memAddr));
     else if(bank==="front")drawingOrigin(memAddr>>1,!!(memAddr&1));
     else if(rendered())drawingOrigin(video.object[memAddr]);
+};
+$("readPath").onclick=()=>{
+    const c=probes.columns[bank],words=bankData();
+    c.to=memAddr;
+    c.from=(c.to-1)&(c.depth-1);
+    const diff=words[c.from]^words[c.to];
+    // Start on a changing bit when the two words are different.
+    c.bit=diff?31-Math.clz32(diff&-diff):0;
+    logic.choose(readers[bank]);
+    select("logic");
+};
+$("readLatch").onclick=()=>{
+    const key=probes.readers[logic.part],c=probes.columns[key];
+    probes.address=c.to;
+    logic.choose(cells[key],"q",c.bit);
 };
 $("traceWord").onclick=()=>{
     if(pixelBank()) {
@@ -678,6 +694,7 @@ function memoryView() {
     if(memAddr>=n){memAddr=Math.max(0,n-1);pageBase=memAddr&~(pageSize-1);}
     const val=arr[memAddr]||0;
     $("traceWord").hidden=!cells[bank]&&!pixelBank();
+    $("readPath").hidden=!readers[bank];
     $("traceWord").textContent=pixelBank()?"Trace this pixel ↗":"Trace stored bits ↗";
     $("writer").hidden=bank!=="ram"&&bank!=="front"&&!rendered();
     $("writer").textContent=bank==="ram"?"Find last write ↗":"Find drawing instruction ↗";

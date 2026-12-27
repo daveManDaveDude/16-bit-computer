@@ -1,4 +1,71 @@
 "use strict";
+// Build a whole read column only when it is opened. A row has one Q
+// input in this circuit. The other bit positions use the same topology.
+// Decode high and low address halves separately to share the word lines.
+G16.ReadColumn=class ReadColumn extends G16.Fabric {
+    static netlist(depth) {
+        const bits=Math.log2(depth);
+        if(!Number.isInteger(bits)||bits<2||bits>14)throw Error("Bad column size");
+        const wires=(n,base)=>Array.from({length:n},(_,i)=>i+base);
+        const address=wires(bits,2),q=wires(depth,bits+2);
+        const start=depth+bits+2,gates=[],regions={};
+        const nand=(a,b)=>{gates.push([a,b]);return start+gates.length-1;};
+        const inv=a=>nand(a,a),and=(a,b)=>inv(nand(a,b));
+        const decoder=pins=>{
+            let row=[1];
+            for(const pin of pins){
+                const low=inv(pin);
+                row=row.map(r=>and(r,low)).concat(row.map(r=>and(r,pin)));
+            }
+            return row;
+        };
+        const half=bits>>1;
+        regions["Low address decoder"]=start;
+        const lo=decoder(address.slice(0,half));
+        regions["High address decoder"]=start+gates.length;
+        const hi=decoder(address.slice(half));
+        regions["Word lines"]=start+gates.length;
+        const line=q.map((_,i)=>and(hi[i>>half],lo[i&(lo.length-1)]));
+        regions["Column gates"]=start+gates.length;
+        const terms=q.map((v,i)=>nand(v,line[i]));
+        regions["Read bus"]=start+gates.length;
+        // The selected term is active-low. Pair adjacent terms with NAND
+        // gates and keep every intermediate subtree active-low too.
+        let nodes=terms;
+        while(nodes.length>2){
+            const level=[];
+            for(let i=0;i<nodes.length;i+=2)level.push(and(nodes[i],nodes[i+1]));
+            nodes=level;
+        }
+        const names={address,Q:q,row:line,read_bit:[nand(nodes[0],nodes[1])]};
+        return {start,gates,regions,names,terms,inputs:{address,Q:q}};
+    }
+    constructor(depth){
+        super(G16.ReadColumn.netlist(depth));
+        this.select(0);
+    }
+    select(row) {
+        const names=this.net.names;
+        names.word_line=[names.row[row]];
+        names.cell_bit=[names.Q[row]];
+        names.term_n=[this.net.terms[row]];
+    }
+    sample(memory,from,to,bit) {
+        const cells=this.net.names.Q;
+        if(memory.length!==cells.length || from<0 || to<0 ||
+           from>=cells.length || to>=cells.length || bit<0 || bit>15)
+            throw RangeError("Invalid memory probe");
+        this.select(to);
+        for(let i=0;i<cells.length;i++)this.values[cells[i]]=memory[i]>>>bit&1;
+        this.set("address",from);
+        this.settle(0,this.net.gates.length);
+        const trace=this.trace(this.values.slice(),[["Address",{address:to}]]);
+        this.values.set(trace.current);
+        return {...trace,note:"Read $"+G16.hex(from)+" → $"+G16.hex(to)+
+                " · bit "+bit+" · word $"+G16.hex(memory[to])};
+    }
+};
+
 // Each probe receives real cartridge data, sampled at a documented boundary.
 // h and v are physical 720p pixel coordinates, including the blank intervals.
 G16.Probes=class Probes {
@@ -35,6 +102,17 @@ G16.Probes=class Probes {
             island:["green","red","blue","green_nibble","red_nibble","blue_nibble","header","header_check","status",
                     "sample_check","second_check","left","right","left_1","right_1","paired","index","character","sync"]
         };
+        this.readers={"RAM read bus":"ram","ROM read bus":"rom",
+                      "Operand read bus":"stack","Return read bus":"returns"};
+        this.columns={};
+        for(const [name,key] of Object.entries(this.readers)){
+            const type=key+"Read", depth=cpu[key].length;
+            this.columns[key]={from:0,to:1,bit:0,depth,width:key==="returns"?14:16};
+            this.menu[name]=type;
+            this.choices[type]=["read_bit","word_line","cell_bit","term_n","address"];
+            let column;
+            Object.defineProperty(this.blocks,type,{get:()=>column??=new G16.ReadColumn(depth)});
+        }
     }
     effectData() {
         const id=this.voiceId||(this.cpu.sound>=1&&this.cpu.sound<=8?this.cpu.sound:1);
@@ -98,6 +176,11 @@ G16.Probes=class Probes {
     }
     sample(name) {
         const block=this.menu[name],hw=this.blocks[block],cpu=this.cpu;
+        const key=this.readers[name];
+        if(key){
+            const {from,to,bit}=this.columns[key];
+            return hw.sample(cpu[key],from,to,bit);
+        }
         if(block==="voice"||block==="island")return this.soundProbe(block);
         const read=(name,source=cpu.sample)=>cpu.fabric.read(name,source);
         if(block==="cells") {

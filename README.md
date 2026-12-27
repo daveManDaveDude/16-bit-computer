@@ -13,6 +13,10 @@ Beacon OS. The simulator runs offline in a desktop browser. Try **Watch
 flight** on a fresh title screen to see the first carrier battle. Press a
 game key at any point to take over.
 
+The ZIP contains the full source, artwork generators, manuals and tests
+alongside the ready-to-play simulator and FPGA file. Start with
+**START HERE.txt** in the extracted folder.
+
 On the Tang Nano 20K, connect USB and HDMI. With the stock Windows D2XX driver
 and Python 3.11+, run **Load FPGA.cmd** from the extracted ZIP. This is
 the video-only A2E9 build verified on HDMI 2. If you downloaded an older
@@ -64,8 +68,9 @@ and on the FPGA. All graphics come from a software-generated display list.
 * **Source** links Glimmer lines to disassembly, the call stack and breakpoints.
   F5 freezes or resumes, F7 or F10 steps once and F8 runs to the next page flip.
 * **Memory** opens named variables, work RAM, stacks, program, pattern and sky
-  ROMs, display lists, palettes and rendered pixels. Trace the last write
-  to a RAM word or stack slot, or follow a pixel back to the colour mixer.
+  ROMs, display lists, palettes and rendered pixels. Trace a write to the
+  latches, follow a read through every decoder stage or take a pixel back
+  to its colour mixer.
 * **Studio** lets you edit and build a cartridge on a second simulated G16.
   Try Drift, then edit the full game. The [Forge compiler](docs/forge.md)
   is written in Glimmer. Select **Forge compiler → Check compiler** to

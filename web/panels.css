@@ -19,6 +19,10 @@
 #coordinates label{flex:1;min-width:0}
 #coordinates #channel{flex:1.2}
 #coordinates input,#coordinates select{padding-inline:5px}
+.columnInputs{display:grid;grid-template-columns:1fr 1fr .71fr;gap:8px}
+.columnInputs label{min-width:0;white-space:nowrap}
+.columnInputs input{padding-inline:5px;letter-spacing:0}
+#readLatch{margin:0 0 9px}
 #audioScope{margin-bottom:13px}
 .effectTools{display:flex;gap:7px;align-items:center}
 .effectTools label,.effectTools select{flex:1;min-width:0}

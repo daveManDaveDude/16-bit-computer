@@ -8,6 +8,8 @@ require("../web/probes.js");
 const cart=require("../build/game.json"),net=require("../build/fabric.json");
 const isa=new G16.Computer(cart,net),gates=new G16.Computer(cart,net);
 const display=new G16.Display(cart.art),scope=new G16.Probes(isa,display,cart.art);
+for(const hw of [isa.fabric,...Object.values(scope.blocks)])
+    assert.deepEqual(Array.from(hw.parents),hw.net.gates.flat(),"complete NAND wiring");
 const gateVideo=new G16.Display(cart.art);
 gateVideo.renderer=new G16.NandRaster(gateVideo,cart.art,scope.blocks);
 const rgba=new Uint32Array(57600),rgbaGates=new Uint32Array(57600);

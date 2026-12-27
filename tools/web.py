@@ -19,19 +19,27 @@ def flight():
     return masks
 
 
-def bundle(directory=None):
+def bundle(directory=None, *, release_files=None):
     target=directory or BUILD
     target.mkdir(exist_ok=True)
     web=ROOT/"web"
     compiler=ROOT/"compiler"
     forge=compile_file(compiler/"forge.gl")
     (BUILD/"forge.hex").write_text(hex_words(forge.image.words),encoding="ascii",newline="\n")
+    def include(path):
+        return release_files is None or path.relative_to(ROOT).as_posix() in release_files
     toolchain=dict(rom=forge.image.words,
-                   sources={p.name:p.read_text(encoding="utf-8") for p in sorted(compiler.glob("*.gl"))},
-                   examples={p.name:p.read_text(encoding="utf-8") for p in sorted((ROOT/"examples").glob("*.gl"))})
+                   sources={p.name:p.read_text(encoding="utf-8") for p in sorted(compiler.glob("*.gl")) if include(p)},
+                   examples={p.name:p.read_text(encoding="utf-8") for p in sorted((ROOT/"examples").glob("*.gl")) if include(p)})
     content=(web/"index.html").read_text(encoding="utf-8")
-    js="\n".join("window."+name+"="+(BUILD/file).read_text(encoding="utf-8")+";"
-                 for name,file in [("CARTRIDGE","game.json"),("FABRIC","fabric.json")])
+    game=(BUILD/"game.json").read_text(encoding="utf-8")
+    if release_files is not None:
+        # Leave local scratch programs outside the portable archive,
+        # including the source listing inside the HTML.
+        manifest=json.loads(game)
+        manifest["sources"]={k:v for k,v in manifest["sources"].items() if "software/"+k in release_files}
+        game=json.dumps(manifest,separators=(",",":"))
+    js="window.CARTRIDGE="+game+";\nwindow.FABRIC="+(BUILD/"fabric.json").read_text(encoding="utf-8")+";"
     js+="\nwindow.FORGE="+json.dumps(toolchain,separators=(",",":"))+";"
     js+="\nwindow.FLIGHT="+json.dumps(flight())+";"
     (BUILD/"cartridge.js").write_text(js,encoding="utf-8")
