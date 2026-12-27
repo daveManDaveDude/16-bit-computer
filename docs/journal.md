@@ -222,3 +222,29 @@ without registering a proprietary tool licence.
   Beacon, freeze and instruction stepping. Frame step changed the counter
   from 4,279 to 4,280. F10 interacts with the Windows menu key. Added F7
   and clickable debugger controls as well as a readout of the instruction.
+
+### Checking every frame and following a short pulse
+
+* The USB replay compares compact display hashes and sampled data. That is
+  useful at video rate, but a bad word outside the sampled addresses could
+  go unnoticed. Added a separate replay against full Python state, one
+  frame per record. Icarus and the Node pair read the vectors independently.
+  The 617-frame desktop run took 95.0 seconds. The 3,180-frame flight took
+  479.2 seconds. Both passed. That covers 74,378,622 instructions checked
+  between the two browser engines and 15,552,512 RAM words and 243,008
+  stack slots checked per implementation at frame boundaries.
+* Driving every changed input at once let an operand arrive before its
+  address. The timing inspector now settles registers, fetch and operands
+  separately. Feedback storage has five intervals with non-overlapping
+  enables. A two-gate test catches a one-delay pulse whose end value is
+  unchanged. The search ignores edges in separate phases.
+* Scrubbing used to replace the live sample with the instruction at the
+  end of the frame. Pin the original trace for replay. Regular debugger
+  pauses preserve the real predecessor as well. The first version of the
+  extra buffer left wire 1 low. Replaying its events exposed the missing
+  VCC constant. A regression checks all wires against the settled sample.
+* The first timing panel squeezed gate labels down to six pixels at 720p.
+  Allocate rows per actual leaf and move labels to the side on short
+  screens. A first-open check caught the canvas drawing before its first
+  layout. Fixed the initialization order and retested at 1280 and 375 CSS
+  pixels wide, including pulse search, stack writes and pixel lookup.

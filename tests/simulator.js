@@ -17,10 +17,49 @@ for(const mask of [0,4,6]){
         gates.gateStep();
         assert(gates.steps<=isa.steps);
     }
-    for(const key of ["pc","a","x","sp","rp","steps","ram","stack","returns","front","sound","output"])
+    for(const key of ["pc","a","x","sp","rp","steps","ram","stack","returns","front","sound","output",
+                      "priorStack","priorReturns","priorRam","stackWritten","returnsWritten","written"])
         assert.deepEqual(gates[key],isa[key],"NAND mismatch in "+key);
     const net=isa.fabric;
     assert.deepEqual(replay(isa.previous,net.events(isa.previous,isa.sample)),isa.sample);
+    const trace=net.instructionTrace(isa.previous,isa.sample);
+    assert.deepEqual(replay(trace.before,trace.events),isa.sample);
+    assert.deepEqual(trace.current,isa.sample);
+    for(const {wire,start,end} of net.pulses(trace)) {
+        assert(trace.events[start-1].includes(wire)&&trace.events[end-1].includes(wire));
+        assert(!trace.phases.some(p=>p.at>start&&p.at<=end));
+    }
+    isa.capture(true);
+    assert.equal(net.read("ir",isa.previous),2);
+    assert.equal(isa.previous[1],1);
+    assert.deepEqual(net.instructionTrace(isa.previous,isa.sample).current,isa.sample);
+    assert.equal(net.read("pc",isa.sample),isa.pc);
+}
+// A NAND detects two simultaneous highs while the inverter catches up.
+const hazard=new G16.Fabric({start:3,inputs:{d:[2]},names:{d:[2],q:[4]},regions:{},gates:[[2,2],[2,3]]});
+const short=hazard.trace(hazard.drive({d:0}),[["Data",{d:1}]]);
+assert.deepEqual(hazard.pulses(short),[{wire:4,start:2,end:3}]);
+assert.equal(hazard.read("q",short.before),1);
+assert.equal(hazard.read("q",short.current),1);
+assert.equal(hazard.read("q",replay(short.before,short.events.slice(0,2))),0);
+const stable=hazard.trace(hazard.drive({d:1}),[["First",{d:0}],["Second",{d:1}]]);
+assert(!hazard.pulses(stable).some(p=>p.wire===3));
+for(const [name,[bank,oldBank,written]] of Object.entries(scope.banks)){
+    for(let i=0;i<isa[bank].length;i+=bank==="ram"?23:1){
+        scope.address=i;
+        const event=scope.sample(name);
+        const hw=scope.blocks.cells;
+        assert.equal(hw.read("q",event.before),isa[oldBank][i]);
+        assert.equal(hw.read("q",event.current),isa[bank][i]);
+        assert.equal(hw.read("enable",event.current),isa[written][i]);
+    }
+}
+scope.address=0;
+for(const name of Object.keys(scope.registers)){
+    scope.register=name;
+    const event=scope.sample("Register latches");
+    const key=isa.fabric.net.names["next_"+name]?"next_"+name:name;
+    assert.equal(scope.blocks.cells.read("q",event.current),isa.fabric.read(key,isa.sample));
 }
 for(let i=0;i<256;i++) {
     const a=i*113,d=i*221;
@@ -47,6 +86,19 @@ const pc=isa.pc;
 assert.equal(isa.frame(0,new Set([pc])),false);
 assert.equal(isa.pc,pc);
 assert.equal(isa.frame(0,new Set([pc]),true),true);
+const stop=new G16.Computer({rom:[0x1ABC,0x3FE2,0x2FE2,3,0xc006,2,7]},net);
+for(const [at,expected] of [[2,1],[4,3],[6,4],[5,6]]){
+    assert.equal(stop.frame(0,new Set([at]),true),false);
+    stop.capture(true);
+    assert.equal(stop.fabric.read("pc",stop.previous),expected);
+    assert.equal(stop.fabric.read("pc",stop.sample),at);
+    if(at===2) {
+        assert.equal(stop.fabric.read("ram",stop.previous),0);
+        assert.equal(stop.fabric.read("ram",stop.sample),0xABC);
+    }
+}
+stop.reset();stop.capture(true);
+assert.deepEqual(stop.previous,stop.sample);
 const stuck=new G16.Computer({rom:[0x8000]},net);
 assert.throws(()=>stuck.frame(),/No SHOW or HALT/);
 assert.equal(stuck.steps,150000);

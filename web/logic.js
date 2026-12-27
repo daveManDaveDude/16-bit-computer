@@ -15,6 +15,10 @@ class LogicView {
         this.ctx=this.canvas.getContext("2d");
         this.zoom=1; this.x=0; this.y=0;
         this.input=id=>document.getElementById(id);
+        this.timing=new TimingView(this);
+        const reg=this.input("registerName");
+        for(const [key,name] of Object.entries(probes.registers))reg.add(new Option(name,key));
+        reg.onchange=()=>{probes.register=reg.value;this.last=null;this.update(this.isRunning);};
         this.categories={
             "Arithmetic unit":["sum","sum.carry","difference","difference.carry","negative","immediate_sum","alu"],
             "Accumulator":["a","next_a","x","next_x"],
@@ -52,13 +56,12 @@ class LogicView {
         this.input("prevNode").onclick=()=>{if(this.history.length)this.go(this.history.pop(),false);};
         this.input("delay").oninput=e=>{
             const requested=+e.target.value;
-            if(this.isRunning) {this.pause(true); this.update(false);}
-            this.replaying=false;
+            this.freeze();
             this.seek(Math.min(requested,this.events.length));
         };
         this.input("pulse").onclick=()=>{
-            if(this.isRunning) this.pause(true);
-            this.update(false); this.seek(0); this.replaying=true;
+            this.freeze();
+            this.seek(0); this.replaying=true;
             this.time=performance.now();
         };
         this.input("bits").onclick=e=>{
@@ -104,9 +107,16 @@ class LogicView {
         this.input("horizontal").value=this.probes.h;
         this.input("vertical").value=this.probes.v;
         this.input("channel").hidden=block!=="link";
-        this.input("ramPin").hidden=name!=="RAM latches";
+        const bank=this.probes.banks[name];
+        this.input("registerPin").hidden=name!=="Register latches";
+        this.input("ramPin").hidden=!bank;
+        if(bank){
+            this.input("cellAddress").max=this.cpu[bank[0]].length-1;
+            this.probes.address=Math.min(+this.input("cellAddress").max,this.probes.address);
+        }
         this.input("cellAddress").value=this.probes.address;
         this.last=null;this.note="";
+        this.base=null;this.events=[];this.justChanged=null;
         this.values=this.hw.values;
         const list=this.input("signal");
         list.replaceChildren();
@@ -128,31 +138,44 @@ class LogicView {
         this.input("wire").value=id;
         this.input("prevNode").disabled=!this.history.length;
         this.nodes=[];this.edges=[];
-        // Expand both dependencies. Tied inputs share one parent symbol.
-        const expand=(id,depth,y,span)=>{
-            const isGate=id>=this.hw.start;
-            const node={id,x:590-depth*181,y,isGate,more:isGate&&depth===3};
-            this.nodes.push(node);
-            if(isGate&&depth<3) {
-                const [a,b]=this.net.gates[id-this.hw.start];
-                const n1=expand(a,depth+1,a===b?y:y-span/4,span/2);
-                const n2=a===b?n1:expand(b,depth+1,y+span/4,span/2);
-                this.edges.push([n1,node,-9],[n2,node,9]);
-            }
-            return node;
-        };
-        expand(id,0,0,508);
         this.fit();
         this.renderInfo();
+        this.timing.draw();
     }
     fit() {
-        if(!this.canvas.clientWidth)return;
-        const xmin=Math.min(...this.nodes.map(n=>n.x))-65;
-        const xmax=670;
-        const ymax=Math.max(...this.nodes.map(n=>Math.abs(n.y)))+62;
-        this.zoom=Math.min(1.55,(this.canvas.clientWidth-22)/(xmax-xmin),(this.canvas.clientHeight-30)/(2*ymax));
-        this.x=(this.canvas.clientWidth-(xmax+xmin)*this.zoom)/2;
-        this.y=this.canvas.clientHeight*.5-6;
+        const W=this.canvas.clientWidth,H=this.canvas.clientHeight;
+        if(!W||!H)return;
+        this.nodes=[];this.edges=[];
+        // Allocate rows only to real leaves. Tied NAND inputs share one.
+        const limit=W<600||H<278?2:3;
+        let rows=0,depth=0;
+        const expand=(id,d)=>{
+            const isGate=id>=this.hw.start;
+            const node={id,d,isGate,more:isGate&&d===limit};
+            this.nodes.push(node);depth=Math.max(depth,d);
+            if(isGate&&d<limit) {
+                const [a,b]=this.net.gates[id-this.hw.start];
+                const n1=expand(a,d+1),n2=a===b?n1:expand(b,d+1);
+                this.edges.push([n1,node,-9],[n2,node,9]);
+                node.row=(n1.row+n2.row)/2;
+            } else node.row=rows++;
+            return node;
+        };
+        expand(this.selected,0);
+        const side=W>=600&&(H-48)/rows<52;
+        const left=side?Math.min(198,W*.27):Math.min(94,W*.19);
+        const right=Math.min(97,W*.18);
+        const dx=Math.min(270,(W-left-right)/Math.max(1,depth));
+        const dy=Math.min(107,(H-50)/rows);
+        this.zoom=this.fitZoom=Math.min(1.45,dx/143,dy/(side?40:53));
+        for(const n of this.nodes) {
+            n.x=-n.d*dx/this.zoom;
+            n.y=(n.row-(rows-1)/2)*dy/this.zoom;
+            n.side=side&&n.d===depth;
+            n.maxLabel=(n.side?left-59*this.zoom:Math.min(dx-8,2*right-10))/this.zoom;
+        }
+        this.x=(W+dx*depth+left-right)/2;
+        this.y=H*.5-7;
         this.draw();
     }
     scale(factor,cx=this.canvas.clientWidth/2,cy=this.canvas.clientHeight/2) {
@@ -163,21 +186,34 @@ class LogicView {
         this.draw();
     }
     hit(e) {
-        return this.nodes.find(n=>Math.abs((e.offsetX-this.x)/this.zoom-n.x)<49&&Math.abs((e.offsetY-this.y)/this.zoom-n.y)<30);
+        return this.nodes.find(n=>Math.abs((e.offsetX-this.x)/this.zoom-n.x)<45&&Math.abs((e.offsetY-this.y)/this.zoom-n.y)<19);
+    }
+    freeze() {
+        // Pausing normally takes a fresh instruction sample. Keep the graph
+        // beneath the pointer still while the rest of the debugger pauses.
+        this.replaying=false;
+        if(!this.isRunning)return;
+        this.pinning=true;
+        try {this.pause(true);} finally {this.pinning=false;}
+        this.isRunning=false;this.last=this.cpu.captureId;this.frozen=true;
     }
     update(running) {
+        if(this.pinning)return;
+        if(running&&!this.isRunning)this.last=null;
         this.isRunning=running;
         if(this.last!==this.cpu.captureId) {
-            this.replaying=false;
+            this.replaying=false;this.frozen=false;
             this.last=this.cpu.captureId;
+            let trace;
             if(this.hw===this.cpu.fabric) {
-                this.base=this.cpu.previous.slice();
-                this.events=this.hw.events(this.base,this.cpu.sample);
+                trace=this.hw.instructionTrace(this.cpu.previous.slice(),this.cpu.sample);
                 this.note="PC $"+G16.hex(this.hw.read("pc",this.cpu.sample));
             } else {
-                const p=this.probes.sample(this.part);
-                this.base=p.before;this.events=p.events;this.note=p.note;
+                trace=this.probes.sample(this.part);
+                this.note=trace.note;
             }
+            this.base=trace.before;this.events=trace.events;
+            this.timing.capture(trace);
             this.input("delay").max=this.events.length;
             this.input("pulse").disabled=!this.events.length;
             this.input("delay").disabled=!this.events.length;
@@ -196,15 +232,15 @@ class LogicView {
         for(let i=0;i<t;i++) for(const w of this.events[i])this.values[w]^=1;
         this.justChanged=new Set(this.events[t-1]||[]);
         this.input("delay").value=t;
-        this.input("delayTxt").textContent=this.events.length?t+" / "+this.events.length+" τ":"Steady";
-        this.renderInfo();this.draw();
+        this.input("delayTxt").textContent=this.events.length?t+" / "+this.events.length:"Steady";
+        this.renderInfo();this.draw();this.timing.draw();
     }
     renderInfo() {
         const hw=this.hw, id=this.selected, v=this.values||this.cpu.sample;
         const bit=hw.read(this.signal,v);
         this.input("scopeTitle").textContent=hw.region(id);
         const width=this.net.names[this.signal].length;
-        this.input("bits").innerHTML=this.displayBits(bit,width,this.index,true);
+        this.input("bits").innerHTML=this.displayBits(bit,width,this.net.names[this.signal].indexOf(id),true);
         const label=hw.names.get(id)|| (id<2?["GND","VCC"][id]:"NAND "+id);
         const link=w=>'<button class="wirelink" data-wire="'+w+'">#'+w+' · '+v[w]+'</button>';
         let s='<div class="opline"><b>'+label+'</b></div><div class="row">Output <b class="'+(v[id]?"on":"")+'">'+v[id]+'</b></div>';
@@ -217,13 +253,13 @@ class LogicView {
         this.input("gateInfo").innerHTML=s;
         let toggles=0;
         for(const stage of this.events||[]) toggles+=stage.length;
-        this.input("probeNote").textContent=(this.isRunning?"Live · ":"Paused · ")+this.note+" · "+toggles+
+        this.input("probeNote").textContent=(this.isRunning?"Live · ":this.frozen?"Captured · ":"Paused · ")+this.note+" · "+toggles+
             " transitions. Each NAND adds one delay unit (τ). "+this.net.gates.length.toLocaleString("en-US")+" gates in this circuit.";
     }
     draw() {
         const c=this.ctx, cv=this.canvas, v=this.values||this.cpu.sample;
         const ratio=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
-        if(!W||!H)return;
+        if(!W||!H||!this.nodes.length)return;
         if(cv.width!==Math.round(W*ratio)||cv.height!==Math.round(H*ratio)){
             cv.width=Math.round(W*ratio); cv.height=Math.round(H*ratio);
         }
@@ -249,10 +285,11 @@ class LogicView {
             c.beginPath();c.moveTo(26,0);c.lineTo(44,0);c.strokeStyle=colour(n.id);c.stroke();
             c.fillStyle=colour(n.id);c.beginPath();c.arc(39,0,3.4,0,Math.PI*2);c.fill();
             c.font="bold 15px Consolas, monospace";c.fillText(String(v[n.id]),-5,1);
-            c.font="12px Consolas, monospace";c.fillStyle="#bec8d8";
-            const label=this.hw.names.get(n.id)||("N"+n.id);
-            c.fillText(label,-4,-26);
-            if(n.more){c.fillStyle="#8897aa";c.fillText("···",-40,0);}
+            c.font=Math.max(11,12/this.fitZoom)+"px Consolas, monospace";c.fillStyle="#bec8d8";
+            const label=this.hw.names.get(n.id)||(n.id<2?["GND","VCC"][n.id]:"N"+n.id);
+            if(n.more){c.fillStyle="#8897aa";c.fillText("···",-42,0);c.fillStyle="#bec8d8";}
+            if(n.side)c.textAlign="right";
+            c.fillText(label,n.side?-55:-4,n.side?0:-27,n.maxLabel);
             c.restore();
         }
         this.input("zoomLabel").textContent=Math.round(100*this.zoom)+"%";

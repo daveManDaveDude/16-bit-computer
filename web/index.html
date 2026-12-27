@@ -29,7 +29,7 @@
   <div class="bar">
     <div class="transport">
       <button id="power" title="Pause simulation (F5)"><span>Pause</span></button>
-      <button id="step" data-icon="step" title="Pause and execute one instruction (F10)">Step</button>
+      <button id="step" data-icon="step" title="Pause and execute one instruction (F7 or F10)">Step</button>
       <button id="frame" data-icon="frame" title="Advance to the next display list (F8)">Frame</button>
       <button id="reset" class="square" data-icon="reset" aria-label="Restart computer" title="Restart computer"></button>
     </div>
@@ -75,6 +75,7 @@
       <div class="panelHead">
         <h2 id="scopeTitle">Gate view</h2>
         <span class="flex"></span>
+        <button id="toggleWaves" aria-pressed="true" aria-controls="waves" title="Show or hide signal waveforms" data-icon="wave">Timing</button>
         <button id="prevNode" class="square" data-icon="back" title="Back one signal" aria-label="Previous signal"></button>
         <button id="fit" class="square" data-icon="full" title="Fit circuit" aria-label="Fit circuit"></button>
         <button id="minus" class="square" data-icon="minus" title="Zoom out" aria-label="Zoom out"></button>
@@ -84,7 +85,9 @@
         <div class="scaleLabel" id="zoomLabel">100%</div>
         <div id="logicHint">Drag to pan · Scroll to zoom · Click a gate to follow its inputs</div>
       </div>
+      <canvas id="waves" title="Drag to inspect a moment. Select an input name to follow its wire." aria-label="Input and output waveforms"></canvas>
       <div class="timeline"><button id="pulse" data-icon="play" title="Replay the propagation delay">Replay</button>
+        <button id="findPulse" title="Follow a wire that changed twice in the same phase">Find pulse</button>
         <input id="delay" type="range" min="0" max="1" value="1" aria-label="Propagation delay"><output id="delayTxt">Settled</output></div>
     </div>
     <aside class="panel scopeInfo">
@@ -96,8 +99,9 @@
           <label>V<input id="vertical" type="number" min="0" max="749" value="400" aria-label="Scan line"></label>
           <label id="channel">Lane<select id="lane"><option value="0">Red</option><option value="1">Green</option><option value="2">Blue</option></select></label>
         </div>
-        <label id="ramPin" hidden>RAM address (decimal)<input id="cellAddress" type="number" min="0" max="4095" value="0"></label>
-        <label>Signal<select id="signal"></select></label>
+        <label id="registerPin" hidden>Register<select id="registerName"></select></label>
+        <label id="ramPin" hidden>Cell address (decimal)<input id="cellAddress" type="number" min="0" max="4095" value="0"></label>
+        <label>Watched signal<select id="signal"></select></label>
         <div id="bits"></div>
         <div id="gateInfo"></div>
         <div class="search"><label>Wire number<input id="wire" inputmode="numeric" type="number" min="0"></label><button id="follow">Go</button></div>
@@ -110,10 +114,17 @@
       <div class="listing" id="sourceLines"></div></div>
     <div class="panel assembly"><div class="panelHead"><h2>Disassembly</h2><span class="flex"></span><button id="clearBreak">Clear breaks</button></div>
       <div class="listing" id="assemblyLines"></div></div>
-    <div id="codeFoot">Click a line number or instruction address to toggle a breakpoint. F10 steps once. F5 resumes.</div>
+    <div id="codeFoot">Click a line number or instruction address to toggle a breakpoint. F7 or F10 steps once. F5 resumes.</div>
   </section>
   <section class="view" id="memory">
-    <div class="panel hex"><div class="panelHead"><select id="memoryType" aria-label="Memory bank"><option value="ram">Work RAM</option><option value="rom">Program ROM</option><option value="stack">Operand stack</option><option value="returns">Return stack</option><option value="front">Display list</option><option value="back">Back page</option><option value="tiles">Sprite ROM</option><option value="sky">Sky ROM</option></select>
+    <div class="panel hex"><div class="panelHead"><select id="memoryType" aria-label="Memory bank">
+          <option value="ram">Work RAM</option><option value="rom">Program ROM</option>
+          <option value="stack">Operand stack</option><option value="returns">Return stack</option>
+          <option value="front">Display list</option><option value="back">Back page</option>
+          <option value="tiles">Sprite ROM</option><option value="pens">Object palette</option>
+          <option value="sky">Sky ROM</option><option value="raster">Sky palettes</option>
+          <option value="frame">Rendered RGB565</option><option value="index">Object pens</option>
+        </select>
         <span class="flex"></span><label>Address <input id="address" maxlength="4" value="0000" spellcheck="false" aria-label="Word address in hex"></label><button id="memGo">Go</button></div>
         <div id="words"></div>
         <div class="pages"><button id="pageL">← Previous</button><span id="pageInfo"></span><button id="pageR">Next →</button></div>
@@ -170,8 +181,9 @@
   <p>In Beacon choose Orbit BASIC. Type RUN and press Enter to run the example. Enter stops it. Arrow keys page the listing. You can edit numbered lines or paste a program after clicking the screen. Esc returns to Beacon.</p>
   <h3>Inspect the computer</h3>
   <p>Pick a component on the system bus. Logic lets you follow any CPU signal to its inputs. Replay shows one unit of delay per NAND. The instruction engine probes adjacent instructions at a rotating point in each frame. The slower NAND engine evaluates every gate on every instruction.</p>
-  <p>Choose Display and Probe a pixel to trace a sprite through the colour mixer. Select TMDS lane to see the encoded output. Memory → Trace stored bits replays the last write to that RAM word.</p>
-  <p>Pause the simulator with F5, step with F10, or advance a frame with F8. F opens full screen. M toggles sound effects. The console keeps running while you inspect it.</p>
+  <p>Drag the timing graph to freeze the live sample. Follow an input by clicking its name. Find pulse jumps to a wire that changes twice in one phase. Replay shows the changes in slow motion.</p>
+  <p>Choose Display and Probe a pixel to trace a sprite through the colour mixer. Select TMDS lane to see the encoded output. Memory → Trace stored bits replays the last write to a RAM word or stack slot.</p>
+  <p>Pause the simulator with F5, step with F7 or F10, or advance a frame with F8. F opens full screen. M toggles sound effects. The console keeps running while you inspect it.</p>
   <h3>Write a cartridge</h3>
   <p>Open Studio to edit the Drift demo or Sundiver. Ctrl + Enter compiles and runs the program. Play original returns to Sundiver. Select the Forge project and Check compiler to rebuild the compiler twice and compare every word.</p>
   <p>To run on a loaded Tang Nano 20K, save the compiled ROM in Studio and drop the .hex file onto Load Cartridge.cmd with FPGA Controller closed. Physical cartridges fit 8,192 words. A .gl file compiles directly on the Tang.</p>
@@ -182,6 +194,7 @@
 <script src="machine.js"></script>
 <script src="drive.js"></script>
 <script src="probes.js"></script>
+<script src="timing.js"></script>
 <script src="logic.js"></script>
 <script src="studio.js"></script>
 <script src="app.js"></script>

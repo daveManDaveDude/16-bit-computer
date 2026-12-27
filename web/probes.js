@@ -7,9 +7,18 @@ G16.Probes=class Probes {
         this.blocks=Object.fromEntries(Object.entries(cpu.fabric.net.parts).map(
             ([key,net])=>[key,new G16.Fabric(net)]));
         this.h=640;this.v=400;this.lane=0;this.address=0;
+        this.register="a";
+        this.registers={a:"Accumulator",x:"Index",pc:"Program counter",sp:"Operand pointer",rp:"Return pointer",
+                        ir:"Instruction",ticks:"Frame counter",keys:"Keys",aux:"Auxiliary input"};
+        this.banks={
+            "RAM latches":["ram","priorRam","written","RAM"],
+            "Operand latches":["stack","priorStack","stackWritten","Operand"],
+            "Return latches":["returns","priorReturns","returnsWritten","Return"]
+        };
         this.focus=null;
         this.menu={
-            "Register latches":"cells","RAM latches":"cells","Button filter":"buttons",
+            "Register latches":"cells","RAM latches":"cells","Operand latches":"cells","Return latches":"cells",
+            "Button filter":"buttons",
             "720p raster":"beam","Sprite fetch":"object","Colour mixer":"mixer","TMDS lane":"link"
         };
         this.choices={
@@ -29,15 +38,12 @@ G16.Probes=class Probes {
             hw.net.names[k+"_bar"].forEach((pin,i)=>hw.values[pin]=1^((old>>>i)&1));
         }
         hw.settle(0,hw.net.gates.length);
-        const before=hw.values.slice(),events=[];
-        for(const step of [{data:d,enable:+enabled},{load:1},{load:0},{transfer:1},{transfer:0}]) {
-            const base=hw.values.slice();
-            for(const [name,val] of Object.entries(step)) hw.set(name,val);
-            const phases=hw.events(base,hw.values);
-            for(const phase of phases)for(const pin of phase)base[pin]^=1;
-            hw.values.set(base);events.push(...phases);
-        }
-        return {before,events};
+        const trace=hw.trace(hw.values.slice(),[
+            ["Data",{data:d,enable:+enabled}],["Load",{load:1}],["Hold",{load:0}],
+            ["Transfer",{transfer:1}],["Close",{transfer:0}]
+        ]);
+        hw.values.set(trace.current);
+        return trace;
     }
     // Find the uppermost object under the cursor. If sky is visible, inspect
     // the selected display-list entry or slot zero to show the failed bounds test.
@@ -77,10 +83,19 @@ G16.Probes=class Probes {
         const block=this.menu[name],hw=this.blocks[block],cpu=this.cpu;
         const read=(name,source=cpu.sample)=>cpu.fabric.read(name,source);
         if(block==="cells") {
-            const mem=name==="RAM latches",a=this.address;
-            const old=mem?cpu.priorRam[a]:read("a"),d=mem?cpu.ram[a]:read("next_a");
-            const trace=this.storage(old,d,mem?cpu.written[a]:true);
-            const label=mem?"RAM $"+G16.hex(a)+(cpu.written[a]?" · last write":" · unwritten"):"Accumulator · sampled write";
+            const mem=this.banks[name],a=this.address,key=this.register;
+            let old,d,label,enabled=true;
+            if(mem) {
+                old=cpu[mem[1]][a];d=cpu[mem[0]][a];enabled=cpu[mem[2]][a];
+                label=mem[3]+" $"+G16.hex(a)+(enabled?" · last write":" · unwritten");
+            } else if(cpu.fabric.net.names["next_"+key]) {
+                old=read(key);d=read("next_"+key);
+                label=this.registers[key]+" · sampled write";
+            } else {
+                old=read(key,cpu.previous);d=read(key);
+                label=this.registers[key]+" · successive samples";
+            }
+            const trace=this.storage(old,d,enabled);
             return {...trace,note:label+" · $"+G16.hex(old)+" → $"+G16.hex(d)};
         }
         if(block==="buttons") {
@@ -110,6 +125,10 @@ G16.Probes=class Probes {
         const after=this.drive(block,p,block==="link"?hw.read("next_bias"):0);
         let note=p.visible?"Pixel ("+p.x+", "+p.y+") · "+(p.layer<0?"sky":"object "+p.layer):"Blanking";
         if(block==="object"&&p.layer<0) note+=" · probing slot 0";
+        if(block==="object") {
+            const inputs=Object.fromEntries(["position","attributes","column","row"].map(k=>[k,hw.read(k,after)]));
+            return {...hw.trace(before,[["Address",inputs],["Tile ROM",{texel:hw.read("texel",after)}]]),note};
+        }
         return {before,events:hw.events(before,after),note};
     }
 };

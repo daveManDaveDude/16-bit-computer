@@ -45,13 +45,15 @@ and on the FPGA. All graphics come from a software-generated display list.
 * **Machine** has a live system bus. Select Display, choose Probe a pixel and
   click the screen. Follow the object, colour and video lane at that position.
 * **Logic** lets you navigate two-input NAND gates in the CPU and peripherals.
-  Try a sum bit, the carry chain, a RAM latch or a TMDS output. Replay shows
-  the delayed transitions. Select the NAND engine for instruction-by-instruction
-  netlist execution. The instruction engine runs the game at normal speed.
+  Try a sum bit, the carry chain, a RAM latch or a TMDS output. Drag the
+  timing graph to freeze a sample. **Find pulse** jumps to a wire that
+  switches twice in one phase. Select the NAND engine to evaluate the
+  circuit for every instruction, or the instruction engine for normal play.
 * **Source** links Glimmer lines to disassembly, with breakpoints. F5 freezes
-  or resumes, F10 steps one instruction and F8 advances to the next page flip.
+  or resumes, F7 or F10 steps once and F8 advances to the next page flip.
 * **Memory** opens named variables, work RAM, stacks, program, pattern and sky
-  ROMs and display lists. Trace stored bits replays a RAM word's last write.
+  ROMs, display lists, palettes and rendered pixels. Trace the last write
+  to a RAM word or stack slot, or follow a pixel back to the colour mixer.
 * **Studio** lets you edit and build a cartridge on a second simulated G16.
   Try Drift, then edit the full game. The [Forge compiler](docs/forge.md)
   is written in Glimmer. Select **Forge compiler → Check compiler** to
@@ -83,6 +85,8 @@ python -m tools.verify --route
 python -m tools.pack
 ```
 
+Add `--endurance` to verify every frame of the 74-million-instruction
+desktop and game recordings through both simulators and Verilog.
 The verification build leaves the board untouched. To configure volatile SRAM
 on Windows run `python -m tools.board --load`. For the controller use
 `python -m tools.pad`. See [testing](docs/testing.md) for physical replays

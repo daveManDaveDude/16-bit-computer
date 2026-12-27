@@ -5,6 +5,9 @@
 #schematic:active{cursor:grabbing}
 .scaleLabel,#logicHint{position:absolute;bottom:12px;left:16px;pointer-events:none;color:var(--pale);font-size:12px;background:#111418dd;padding:3px}
 #logicHint{left:auto;right:16px}
+#scopeTitle{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#toggleWaves[aria-pressed=true]{background:#1e312e;color:var(--green);border-color:#3e665d}
+#waves{width:100%;height:clamp(110px,15vh,148px);flex:none;background:#14181e;touch-action:none;cursor:crosshair;border-top:1px solid var(--line)}
 .timeline{padding:12px 16px;gap:16px;border-top:1px solid var(--line)}
 .timeline input{flex:1;min-width:0}
 .timeline output{font:12px var(--mono);color:var(--green);width:88px;text-align:right}
@@ -17,6 +20,7 @@
 #coordinates #channel{flex:1.2}
 #coordinates input,#coordinates select{padding-inline:5px}
 #traceWord{margin:-10px 0 18px}
+.sampleColour{display:inline-block;width:19px;height:13px;vertical-align:middle;border:1px solid #ffffff55;border-radius:3px;margin-right:7px}
 #screen.probing{cursor:crosshair}
 .pad label{margin:6px 0 16px}
 .pad :is(input,select){display:block;width:100%;font:13px var(--mono);margin-top:8px;color:var(--paper)}
@@ -28,6 +32,16 @@
 #gateInfo .opline{margin-bottom:7px;line-height:1.45}
 .wirelink{padding:0;color:var(--accent);font:13px var(--mono);min-height:26px}
 #probeNote,.note{color:#99a3b3;font-size:12.5px;line-height:1.6;margin-top:14px}
+@media (min-width:791px) and (max-height:820px){
+  .scopeInfo .pad{padding:9px 15px}
+  .scopeInfo .pad label{margin:3px 0 8px}
+  .scopeInfo .pad :is(input,select){margin-top:4px}
+  .scopeInfo .row{min-height:23px}
+  #gateInfo{margin:8px 0;padding:7px 0}
+  .scopeInfo .search{margin-top:7px}
+  .scopeInfo .search label{margin-bottom:0}
+  #probeNote{line-height:1.4;margin-top:9px}
+}
 #code{grid-template-columns:minmax(0,1.8fr) minmax(320px,1fr);grid-template-rows:minmax(0,1fr) auto;gap:12px}
 #codeFoot{grid-column:1/-1;color:var(--pale);font-size:13px}
 .listing{flex:1;overflow:auto;scrollbar-color:#484e59 #16191e;background:#14171c;padding:8px 0;white-space:pre;font:14px/25px var(--mono)}
@@ -96,7 +110,7 @@ dialog::backdrop{background:#05070bb5;backdrop-filter:blur(4px)}
   .bar{flex-wrap:wrap;min-height:55px;height:auto;padding:9px 0;justify-content:space-between}
   .transport,.selectors{gap:1px}
   #memory,#logic,#code{height:auto;min-height:0;grid-template-rows:auto}
-  .scope,.hex{height:500px}.source,.assembly{height:360px}
+  .scope{height:560px}.hex{height:500px}.source,.assembly{height:360px}
   #logicHint{display:none}#codeFoot{font-size:12px}
 }
 @media (max-width:590px){
@@ -112,6 +126,11 @@ dialog::backdrop{background:#05070bb5;backdrop-filter:blur(4px)}
   .panelHead{padding:0 12px;gap:7px}
   #memory .panelHead label{font-size:0}
   .timeline{padding:8px;gap:6px}
+  .timeline button{padding:4px 7px}
+  #toggleWaves{font-size:0;gap:0;padding:5px}
+  .scope .panelHead{gap:3px;padding:0 7px}
+  .scope .panelHead button{width:29px}
+  #pulse svg{display:none}
   .timeline output{width:66px}
 }
 @media (pointer:coarse),(max-width:600px){

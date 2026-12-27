@@ -86,7 +86,7 @@ a carrier restores a life up to a maximum of five.
 
 In the browser, **F** toggles full screen, **M** toggles effects and **?**
 opens help. In the simulator and the FPGA Controller window, **F5** freezes
-or runs the processor, **F10** executes one instruction and **F8** advances
+or runs the processor, **F7** or **F10** steps once and **F8** advances
 to the next presented frame. Freezing the processor differs from the game
 pause key. P leaves Beacon and the display running.
 
@@ -97,10 +97,21 @@ pause key. P leaves Beacon and the display running.
 * Pick a named bus and bit, click a gate to trace its inputs and use the back
   arrow to retrace the path. Drag the canvas or use the mouse wheel. Wire IDs
   are local to the selected circuit. Replay freezes execution and shows
-  simultaneous transitions in units of one NAND delay.
+  simultaneous transitions in units of one NAND delay. The diagram shows
+  two or three levels of inputs at a time. Continue clicking to go deeper.
+* **Timing** draws the two inputs and output of the selected NAND. Drag the
+  graph to pin this capture. Click the A or B name to follow that wire.
+  **Find pulse** visits temporary changes within a phase, widest first.
+  The slider counts groups of simultaneous changes. The label at the top
+  left of the graph shows elapsed NAND delays since the phase began.
+  A manual pause instead shows the current instruction and its predecessor.
+* In **Register latches**, choose an accumulator, index, PC or stack pointer
+  for the sampled write. The other choices replay successive input values.
+  Watch the master change on Load, then the output change on Transfer.
 * **Memory** shows RAM, both stacks, both display lists and the ROMs. Jump
   to a hex word address or pick a named variable. **Trace stored bits** shows
-  the last write to that word with the two clock phases separated.
+  the last write to RAM or a stack slot. Use **Rendered RGB565** to pick
+  a colour, then **Trace this pixel** to inspect its mixer inputs.
 * **Source** pairs a Glimmer line with its generated assembly. Click a line
   number or instruction address to add or clear a breakpoint. Follow PC
   scrolls to the sampled instruction. Stop before stepping through a routine.

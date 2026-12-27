@@ -34,8 +34,27 @@ on 127.0.0.1 port 7616. The game needs no server when bundled.
 | [Video](../tests/test_video.py) | Compare all 57,600 logical samples from the NAND and reference renderers, then 921,600 active RTL pixels per frame for two scenes. Validate sync timing, clipping, mirroring, doubling and scan digest. |
 | [Link](../tests/test_links.py) | Decode all 65,536 ordered byte pairs, check control codes, running bias and NAND symbols against RTL. Exercise all UART bytes and framing faults. |
 | [Workbench](../tests/simulator.js) | Compare JS gate and instruction execution, RAM, stacks, live probes, delayed events and breakpoint handling. |
+| [Endurance](../tools/endurance.py) | Compare browser engines on every instruction, then both and RTL against the Python processor at every SHOW. |
 | [Desktop](../tests/desktop.js) | Feed staggered button gestures and keyboard characters. Verify task changes, a suspended game, BASIC programs, diagnostics, editing and worst-case display list length. |
 | [Game](../tests/gameplay.js) | A deterministic pilot reads the same state as the debugger. Only key masks change the game. Clear the first carrier and measure objects, instruction load and bonuses. |
+
+## Endurance replay
+
+`python -m tools.verify --endurance` runs the entire replay. The default
+suite takes six frames from each recording as a quick regression. With
+the build and recordings already present, run `python -m tools.endurance`
+alone. It writes about 36 MB of big-endian test vectors under build/.
+
+The two input recordings also drive the physical board. The Python
+reference checks each recorded frame and emits complete expected memory
+images. [Node](../tests/endurance.js) checks register values, control
+effects, write addresses and stored data against the NAND engine after
+each instruction. [Icarus](../tests/endurance_tb.v) runs the production
+CPU and memory with a ready display consumer. Compare every drawing word
+and every SFX event in order, frame costs, all 4,096 RAM words, 32 operand
+slots, 32 return slots and the next fetch at each frame. The full test
+covers 617 desktop and BASIC frames and 3,180 flight frames. Pixel
+generation, the physical USB probe and video timing have separate tests.
 
 ## Formal boundary
 
@@ -51,6 +70,11 @@ pipeline, stalled swaps, the PLL, asynchronous electrical timing or the game
 as a whole. Sequential tests and measurements exercise those other paths.
 The browser draws a bounded neighbourhood of a selected gate with feedback
 shown as repeated wire IDs. One delay unit is a simulation convention.
+Register pins settle before a fetched instruction, followed by memory
+operands. Each phase starts at zero. Delays represent NAND depth and
+reconverging paths in this circuit. They cannot predict routed FPGA
+propagation times. The test includes a pulse with identical initial and
+final values and checks that events from different phases stay separate.
 Dedicated FPGA resources such as the PLL and OSER10 are physical primitives.
 
 ## Physical tests

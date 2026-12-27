@@ -5,6 +5,7 @@ const icons={
     edit:"M14 5l5 5M4 20l5-1L21 7l-5-5L4 14z M13 20h8",
     monitor:"M3 4h18v13H3z M8 21h8 M12 17v4",
     logic:"M5 5h6a7 7 0 0 1 0 14H5z M1 9h4 M1 15h4 M18 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
+    wave:"M2 18h5V6h10v12h5",
     code:"m8 6-6 6 6 6m8-12 6 6-6 6M14 4l-4 16",
     grid:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
     help:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M9 9a3 3 0 1 1 5 2c-1 1-2 1-2 3 M12 17v.2",
@@ -53,7 +54,7 @@ const logic=new LogicView(cpu,probes,v=>setRun(!v),bits);
 let skipBreak=false,resumeStudio=false,inspecting=false;
 // Let a pointer reach its click target before replacing live readouts.
 document.addEventListener("pointerdown",e=>{
-    inspecting=!!e.target.closest("#readout,#watch,#words,#bits,#gateInfo,#sourceLines,#assemblyLines");
+    inspecting=!!e.target.closest("#readout,#watch,#words,#bits,#gateInfo,#sourceLines,#assemblyLines,#findPulse,#pulse,#delay");
 });
 for(const name of ["pointerup","pointercancel","blur"])
     window.addEventListener(name,()=>{inspecting=false;});
@@ -85,7 +86,7 @@ function setRun(val) {
     $("power").title=val?"Pause simulation (F5)":"Run simulation (F5)";
     $("led").classList.toggle("paused",!val);
     $("status").textContent=cpu.halted?"Halted":val?"Running":"Paused";
-    if(!running){cpu.capture();$("fps").textContent="0";}
+    if(!running){cpu.capture(true);$("fps").textContent="0";}
     refresh(true);
 }
 function select(name) {
@@ -98,7 +99,7 @@ function select(name) {
     tab=name;
     for(const el of document.querySelectorAll(".view"))el.classList.toggle("visible",el.id===name);
     for(const el of document.querySelectorAll("[data-tab]"))el.classList.toggle("chosen",el.dataset.tab===name);
-    if(name==="logic") {logic.update(running);logic.fit();}
+    if(name==="logic") {logic.fit();logic.update(running);}
     if(name==="machine")$("screen").focus({preventScroll:true});
     if(name==="code")follow=!running;
     refresh(true);
@@ -221,7 +222,7 @@ function key(e,down) {
         else held.delete(e.code);
         applyKeys();return;
     }
-    const fn={F5:()=>setRun(!running),F10:()=>next("step"),F8:()=>next("frame"),
+    const fn={F5:()=>setRun(!running),F7:()=>next("step"),F10:()=>next("step"),F8:()=>next("frame"),
               KeyF:full,KeyM:toggleSound,Slash:help}[e.code];
     if(fn){e.preventDefault();if(down&&!e.repeat)fn();}
 }
@@ -409,7 +410,17 @@ $("clearBreak").onclick=()=>{breaks.clear();for(const b of document.querySelecto
 let bank="ram",memAddr=0,pageBase=0;
 let names;
 indexSource();
-const bankData=()=>cpu[bank]??cart.art[bank];
+const cells=Object.fromEntries(Object.entries(probes.banks).map(([label,[name]])=>[name,label]));
+const rendered=()=>bank==="frame"||bank==="index";
+const pixelBank=()=>rendered()||bank==="sky";
+function bankData() {
+    if(!rendered())return cpu[bank]??cart.art[bank];
+    if(probes.focus!==cpu.front){
+        video.render(cpu.front,cpu.mode);
+        probes.focus=cpu.front;
+    }
+    return video[bank];
+}
 const pageSize=128;
 function goMem(name,at) {
     bank=name;
@@ -420,7 +431,16 @@ function goMem(name,at) {
     memoryView();
 }
 $("variables").onchange=e=>goMem("ram",Number(e.target.value));
-$("traceWord").onclick=()=>{probes.address=memAddr;logic.choose("RAM latches");select("logic");};
+$("traceWord").onclick=()=>{
+    if(pixelBank()) {
+        probes.h=(memAddr%320)*4;probes.v=Math.floor(memAddr/320)*4;
+        logic.choose(bank==="index"?"Sprite fetch":bank==="sky"?"720p raster":"Colour mixer");
+    } else {
+        probes.address=memAddr;
+        logic.choose(cells[bank]);
+    }
+    select("logic");
+};
 $("memoryType").onchange=e=>goMem(e.target.value,0);
 $("address").onkeydown=e=>{if(e.key==="Enter")$("memGo").click();};
 $("memGo").onclick=()=>{
@@ -441,7 +461,8 @@ function memoryView() {
     const arr=bankData(),n=arr.length;
     if(memAddr>=n){memAddr=Math.max(0,n-1);pageBase=memAddr&~(pageSize-1);}
     const val=arr[memAddr]||0;
-    $("traceWord").hidden=bank!=="ram";
+    $("traceWord").hidden=!cells[bank]&&!pixelBank();
+    $("traceWord").textContent=pixelBank()?"Trace this pixel ↗":"Trace stored bits ↗";
     const last=Math.min(pageBase+pageSize,n);
     let s='<div class="hexrow"><span>ADDR</span>'+Array.from({length:8},(_,i)=>'<span>+'+i+'</span>').join("")+'<span>ASCII</span></div>';
     for(let i=pageBase;i<last;i+=8) {
@@ -461,7 +482,11 @@ function memoryView() {
     $("pageR").disabled=last>=n;
     const ref=bank==="ram"&&names.find(([name,[base,len]])=>memAddr>=base&&memAddr<base+len);
     if(ref&&document.activeElement!==$("variables"))$("variables").value=ref[1][0];
+    const colour=["pens","raster","frame"].includes(bank) ? video.lookup[val] : null;
+    const rgb=colour===null?"":"#"+hex(colour&255,2)+hex(colour>>>8&255,2)+hex(colour>>>16&255,2);
     $("wordInfo").innerHTML=row("Address","$"+hex(memAddr))+bits(val)+row("Hex","$"+hex(val))+
+        (pixelBank()?row("Pixel",(memAddr%320)+", "+Math.floor(memAddr/320)):"")+
+        (rgb?row("RGB565",'<i class="sampleColour" style="background:'+rgb+'"></i>'+rgb):"")+
         row("Unsigned",val)+row("Signed",signed(val))+(ref?row("Name",escape(ref[0])+(ref[1][1]>1?"["+(memAddr-ref[1][0])+"]":"")):"");
     $("watch").innerHTML='<div class="eyebrow">Watches</div>'+["score","lives","wave","charge","pilot","alive","age","random"].filter(name=>cart.symbols[name]).map(
         name=>'<div data-addr="'+cart.symbols[name][0]+'">'+row(name,cpu.ram[cart.symbols[name][0]])+'</div>').join("");

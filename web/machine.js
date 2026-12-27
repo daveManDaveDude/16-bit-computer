@@ -93,6 +93,47 @@ class Fabric {
         }
         return result;
     }
+    // Settle one group of pins completely before driving the next. Memory
+    // responses cannot race ahead of the instruction that requested them.
+    trace(before, stages) {
+        const events=[], phases=[], current=before.slice();
+        for(const [label,inputs] of stages) {
+            const target=current.slice();
+            for(const [name,word] of Object.entries(inputs))
+                this.net.inputs[name].forEach((w,i)=>target[w]=word>>>i&1);
+            const steps=this.events(current,target);
+            if(!steps.length)continue;
+            phases.push({label,at:events.length+1});
+            for(const changed of steps) {
+                events.push(changed);
+                for(const w of changed)current[w]^=1;
+            }
+        }
+        return {before,events,phases,current};
+    }
+    instructionTrace(before, after) {
+        const pins=names=>Object.fromEntries(names.map(k=>[k,this.read(k,after)]));
+        return this.trace(before,[
+            ["Registers",pins(["pc","a","x","sp","rp","ticks","keys","aux"])],
+            ["Fetch",pins(["ir"])],
+            ["Operands",pins(["ram","rom","left","link"])]
+        ]);
+    }
+    // Look for pulses within a single settling interval. Two legitimate
+    // changes in successive clock phases are not a combinational hazard.
+    pulses({events,phases=[]}) {
+        const found=[],seen=new Int32Array(this.size);
+        let phase=0;
+        for(let t=1;t<=events.length;t++) {
+            if(phases[phase]?.at===t){seen.fill(0);phase++;}
+            for(const w of events[t-1]) {
+                if(w<this.start)continue;
+                if(seen[w]>0) found.push({wire:w,start:seen[w],end:t});
+                seen[w]=t;
+            }
+        }
+        return found.sort((a,b)=>(b.end-b.start)-(a.end-a.start));
+    }
 }
 
 // 16 independent NAND pairs packed into each JS word. The first latch
@@ -117,6 +158,10 @@ class Computer {
         this.written=new Uint8Array(4096);
         this.stack=new Uint16Array(32);
         this.returns=new Uint16Array(32);
+        this.priorStack=new Uint16Array(32);
+        this.priorReturns=new Uint16Array(32);
+        this.stackWritten=new Uint8Array(32);
+        this.returnsWritten=new Uint8Array(32);
         this.fabric=new Fabric(net);
         this.stats=new Uint32Array(16);
         this.onSound=null;
@@ -129,19 +174,39 @@ class Computer {
         this.front=[]; this.back=[];
         this.ram.fill(0); this.stack.fill(0); this.returns.fill(0); this.stats.fill(0);
         this.priorRam.fill(0);this.written.fill(0);
+        this.priorStack.fill(0);this.stackWritten.fill(0);
+        this.priorReturns.fill(0);this.returnsWritten.fill(0);
+        this.tailStep=-2;
         this.start=0;
         this.sample=this.fabric.evaluate(this).slice();
         this.previous=this.sample.slice();
         this.captureId=(this.captureId||0)+1;
     }
-    capture() {
+    capture(pausing=false) {
         // Reuse two buffers. Live gate execution can sample over 100,000
         // instructions per second, each with thousands of individual wires.
         const buffer=this.previous;
         this.previous=this.sample;
+        if(pausing && this.tailStep===this.steps-1 && this.tail)
+            this.previous.set(this.tail);
         this.fabric.values=buffer;
         this.sample=this.fabric.evaluate(this);
         this.captureId++;
+    }
+    saveTail(source=this) {
+        // Retain a separate sample at a frame end, halt or breakpoint so a
+        // manual pause has the real predecessor even in instruction mode.
+        this.tail??=new Uint8Array(this.sample.length);
+        this.tail[1]=1; // A fresh netlist buffer needs the VCC pin too.
+        const hw=this.fabric,old=hw.values;
+        hw.values=this.tail;
+        hw.evaluate(source);
+        if(source!==this && hw.read("store")) {
+            hw.set("ram",this.priorRam[hw.read("address")]);
+            hw.settle(hw.net.cut,hw.net.gates.length);
+        }
+        hw.values=old;
+        this.tailStep=source.steps;
     }
     show() {
         this.front=this.back; this.back=[];
@@ -166,8 +231,14 @@ class Computer {
         const net=this.fabric;
         this.steps++;
         this.stats[this.rom[this.pc]>>>12]++;
-        if(net.read("push")) this.stack[this.sp]=clockWord(this.stack[this.sp],this.a);
-        if(net.read("call")) this.returns[this.rp]=clockWord(this.returns[this.rp],net.read("seq"));
+        if(net.read("push")) {
+            this.priorStack[this.sp]=this.stack[this.sp];this.stackWritten[this.sp]=1;
+            this.stack[this.sp]=clockWord(this.stack[this.sp],this.a);
+        }
+        if(net.read("call")) {
+            this.priorReturns[this.rp]=this.returns[this.rp];this.returnsWritten[this.rp]=1;
+            this.returns[this.rp]=clockWord(this.returns[this.rp],net.read("seq"));
+        }
         if(net.read("store")) {
             const addr=net.read("address");
             this.write(addr,clockWord(this.ram[addr],this.a));
@@ -212,7 +283,9 @@ class Computer {
             } else switch(ir) {
             case 1:this.halted=true;break;
             case 2:this.show();break;
-            case 3:this.stack[this.sp]=a;this.sp=(this.sp+1)&31;break;
+            case 3:
+                this.priorStack[this.sp]=this.stack[this.sp];this.stackWritten[this.sp]=1;
+                this.stack[this.sp]=a;this.sp=(this.sp+1)&31;break;
             case 4:this.sp=(this.sp-1)&31;a=this.stack[this.sp];break;
             case 5:this.x=a;break;
             case 6:a=this.x;break;
@@ -242,6 +315,7 @@ class Computer {
         case 7:if(a===0)pc+=off;break;
         default:
             if(grp>=12) {
+                this.priorReturns[this.rp]=this.returns[this.rp];this.returnsWritten[this.rp]=1;
                 this.returns[this.rp]=pc&16383;
                 this.rp=(this.rp+1)&31;
             }
@@ -256,10 +330,21 @@ class Computer {
         // In fast mode probe two adjacent instructions at a rotating position.
         // A debugger halt instead presents the exact next instruction.
         const sampleAt=Math.floor(this.lastSteps*((tick*233)%997)/997);
+        // When breakpoints are armed keep just the previous registers.
+        // PUSH and CALL write the next free slot, never the sampled top.
+        const last=breaks?.size?Object.create(this):null;
         let n=0;
         while(!this.halted && this.ticks===tick) {
-            if((n||!skipFirst) && breaks?.has(this.pc))return false;
+            if(last) {
+                if((n||!skipFirst) && breaks.has(this.pc)) {
+                    if(n)this.saveTail(last);
+                    return false;
+                }
+                last.a=this.a;last.x=this.x;last.pc=this.pc;last.steps=this.steps;
+                last.sp=this.sp;last.rp=this.rp;
+            }
             if(n===sampleAt || n===sampleAt+1) this.capture();
+            if(this.rom[this.pc]===2||this.rom[this.pc]===1)this.saveTail();
             this.step();
             if(++n>=150000 && !this.halted && this.ticks===tick) throw Error("No SHOW or HALT within 150,000 instructions");
         }
