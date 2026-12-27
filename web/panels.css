@@ -19,6 +19,13 @@
 #coordinates label{flex:1;min-width:0}
 #coordinates #channel{flex:1.2}
 #coordinates input,#coordinates select{padding-inline:5px}
+#audioScope{margin-bottom:13px}
+.effectTools{display:flex;gap:7px;align-items:center}
+.effectTools label,.effectTools select{flex:1;min-width:0}
+#audioScope .effectTools :is(select,button){margin:0;padding:5px;min-height:32px}
+#samplePlot{display:block;width:100%;height:78px;cursor:crosshair;touch-action:none;background:#10151a;border-radius:6px;margin:9px 0 5px}
+.effectTools output{font:12px var(--mono);color:var(--green);padding-top:14px}
+#audioScope .effectTools label{margin:0}
 #traceWord{margin:-10px 0 18px}
 .sampleColour{display:inline-block;width:19px;height:13px;vertical-align:middle;border:1px solid #ffffff55;border-radius:3px;margin-right:7px}
 #screen.probing{cursor:crosshair}

@@ -7,6 +7,7 @@ G16.Probes=class Probes {
         this.blocks=Object.fromEntries(Object.entries(cpu.fabric.net.parts).map(
             ([key,net])=>[key,new G16.Fabric(net)]));
         this.h=640;this.v=400;this.lane=0;this.address=0;
+        this.voiceId=0;this.sampleNumber=127;this.character=5;
         this.register="a";
         this.registers={a:"Accumulator",x:"Index",pc:"Program counter",sp:"Operand pointer",rp:"Return pointer",
                         ir:"Instruction",ticks:"Frame counter",keys:"Keys",aux:"Auxiliary input"};
@@ -19,7 +20,8 @@ G16.Probes=class Probes {
         this.menu={
             "Register latches":"cells","RAM latches":"cells","Operand latches":"cells","Return latches":"cells",
             "Button filter":"buttons",
-            "720p raster":"beam","Sprite fetch":"object","Colour mixer":"mixer","TMDS lane":"link"
+            "720p raster":"beam","Sprite fetch":"object","Colour mixer":"mixer","TMDS lane":"link",
+            "Effect voice":"voice","HDMI audio packet":"island"
         };
         this.choices={
             cells:["q","q_bar","data","master","master_bar","enable","load","transfer","master_set_n","master_reset_n","q_set_n","q_reset_n"],
@@ -27,8 +29,35 @@ G16.Probes=class Probes {
             beam:["sky_address","line_address","row_base","band","h","v","next_h","next_v","active","hsync","vsync","vblank"],
             object:["pattern","pixel","texel","position","attributes","column","row","dx","dy","tile","double","width","height","inside","u","v","write"],
             mixer:["colour","pen","mode","opaque","foreground","backdrop","sky","base","red","green","blue"],
-            link:["symbol","byte","control","active","bias","weight","prefix","ones","sent_ones","flip","next_bias"]
+            link:["symbol","byte","control","active","bias","weight","prefix","ones","sent_ones","flip","next_bias"],
+            voice:["left","right","level","wave","triangle","age","volume","attack","product","phase","pitch",
+                "slide","next_phase","next_pitch","noise","next_noise","pole","next_pole","error","slot"],
+            island:["green","red","blue","green_nibble","red_nibble","blue_nibble","header","header_check","status",
+                    "sample_check","second_check","left","right","left_1","right_1","paired","index","character","sync"]
         };
+    }
+    effectData() {
+        const id=this.voiceId||(this.cpu.sound>=1&&this.cpu.sound<=8?this.cpu.sound:1);
+        if(this.pcm?.id!==id)this.pcm=G16.effectPCM(id,true);
+        this.sampleNumber=Math.max(0,Math.min(this.sampleNumber,this.pcm.length-1));
+        return this.pcm;
+    }
+    soundProbe(key) {
+        const hw=this.blocks[key],pcm=this.effectData(),t=this.sampleNumber;
+        const voice=G16.effectNames[pcm.id-1];
+        let before,after;
+        let note=voice+" · sample "+t+" · L "+pcm.left[t]+" R "+pcm.right[t];
+        if(key==="voice"){
+            before=hw.drive(G16.voicePins(pcm,Math.max(0,t-1)));
+            after=hw.drive(G16.voicePins(pcm,t));
+        } else {
+            const n=this.character;
+            const prior=t-((t&15)===1?2:1);
+            before=hw.drive(G16.packetPins(pcm,n?t:Math.max(0,prior),(n+31)%32));
+            after=hw.drive(G16.packetPins(pcm,t,n));
+            note+=" · subpacket "+Number((t&15)===1)+" · sync low";
+        }
+        return {before,events:hw.events(before,after),note};
     }
     storage(old,d,enabled) {
         const hw=this.blocks.cells;
@@ -81,6 +110,7 @@ G16.Probes=class Probes {
     }
     sample(name) {
         const block=this.menu[name],hw=this.blocks[block],cpu=this.cpu;
+        if(block==="voice"||block==="island")return this.soundProbe(block);
         const read=(name,source=cpu.sample)=>cpu.fabric.read(name,source);
         if(block==="cells") {
             const mem=this.banks[name],a=this.address,key=this.register;

@@ -162,6 +162,10 @@ module av_stream(input clk, input reset, input [10:0] h, input [9:0] v,
     wire data_pre = h>=1430 && h<1438;
     wire data_guard = (h>=1438 && h<1440) || (h>=1504 && h<1506);
     wire data_body = h>=1440 && h<1504;
+    // D3 on channel 0 delimits the whole island. Only the first
+    // character after the leading guard is zero, including across
+    // the packet boundary at 1472 (HDMI Figure 5-3).
+    wire continuation = h!=1440;
     wire [29:0] main;
     tmds blue(clk,rgb[7:0],de,{vs,hs},main[9:0]);
     tmds green(clk,rgb[15:8],de,{1'b0,video_pre||data_pre},main[19:10]);
@@ -174,7 +178,7 @@ module av_stream(input clk, input reset, input [10:0] h, input [9:0] v,
     always @(posedge clk) begin
         if(video_guard) aux0 <= {10'h2cc,10'h133,10'h2cc};
         else if(data_guard) aux0 <= {10'h133,10'h133,terc({2'b11,vs,hs})};
-        else aux0 <= {terc(odd_bits),terc(even_bits),terc({1'b1,bit_h,vs,hs})};
+        else aux0 <= {terc(odd_bits),terc(even_bits),terc({continuation,bit_h,vs,hs})};
         aux1 <= aux0;
         aux2 <= aux1;
         use_aux <= {use_aux[1:0],video_guard || data_guard || data_body};

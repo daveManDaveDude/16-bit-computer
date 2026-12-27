@@ -12,8 +12,10 @@ fire, steer with the **arrow keys** and press **X** when the Flux meter is full.
 Beacon OS. The simulator runs offline in a desktop browser.
 
 On the Tang Nano 20K, connect USB and HDMI. With the stock Windows D2XX driver
-and Python 3.11+, run **Load HDMI Sound.cmd** from the extracted ZIP for
-[stereo effects](docs/audio.md), or **Load FPGA.cmd** for video only.
+and Python 3.11+, run **Load FPGA.cmd** from the extracted ZIP. This is
+the video-only A2E9 build verified on HDMI 2. If you downloaded an older
+archive with **Load HDMI Sound.cmd**, use the current loader instead. The
+[experimental HDMI audio transmitter](docs/audio.md) lost sync on the TV.
 Either user button starts automatic fire and steers. Tap both for Nova. Hold both about
 one second to pause or two and a half seconds for Beacon. The optional
 **FPGA Controller.cmd** window accepts PC keys while focused. This build
@@ -23,7 +25,7 @@ uses volatile SRAM. Reload after power loss.
 the controller and drop a Glimmer file such as **examples/drift.gl** onto
 **Load Cartridge.cmd**. Forge runs on the board with the PC supplying a
 word disk over USB. Drop a Studio .hex file there to load it directly.
-Reload the original game with either FPGA loader. See [Forge](docs/forge.md)
+Reload the original game with **Load FPGA.cmd**. See [Forge](docs/forge.md)
 for the physical self-build and the 8,192-word cartridge limit.
 
 ## Sundiver
@@ -44,6 +46,8 @@ and on the FPGA. All graphics come from a software-generated display list.
 
 * **Machine** has a live system bus. Select Display, choose Probe a pixel and
   click the screen. Follow the object, colour and video lane at that position.
+  Open **Audio → Inspect a voice** to listen to an effect, pick a sample
+  and examine its waveform, arithmetic and HDMI packet.
 * **Logic** lets you navigate two-input NAND gates in the CPU and peripherals.
   Try a sum bit, the carry chain, a RAM latch or a TMDS output. Drag the
   timing graph to freeze a sample. **Find pulse** jumps to a wire that
@@ -88,8 +92,7 @@ python -m tools.pack
 Add `--endurance` to verify every frame of the 74-million-instruction
 desktop and game recordings through both simulators and Verilog.
 The verification build leaves the board untouched. To configure volatile SRAM
-on Windows run `python -m tools.board --load-audio` for HDMI sound or
-`python -m tools.board --load` for video only. For the controller use
+on Windows run `python -m tools.board --load`. For the controller use
 `python -m tools.pad`. See [testing](docs/testing.md) for physical replays
 and the scope of the equivalence checks.
 

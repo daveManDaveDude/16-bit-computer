@@ -1,16 +1,32 @@
 # Sundiver sound
 
-**Load HDMI Sound.cmd** configures the Tang Nano 20K in SRAM with stereo
-effects. The title is quiet. Press a button to launch. The game makes the
-sounds itself, so the PC controller can be closed. **Load FPGA.cmd** remains
-available for a display that prefers the video-only DVI stream over HDMI.
-Both run the same cartridge and support USB control and compilation.
+**Use Load FPGA.cmd on the Tang Nano 20K.** It sends video-only DVI over
+the HDMI connector. The owner confirmed a stable picture on HDMI 2 after
+restoring A2E9. The experimental HDMI audio transmitter passed the digital
+tests below but lost the picture on the same TV. Version 9C7E caused
+blackouts and 0D2E showed no picture. The portable ZIP omits both images.
 
 In the browser, click the speaker or press **M** before launching. Effects
 are initially muted. Retriggering the same effect restarts that voice.
 Different effects overlap. A browser can resample the output to match its
 audio device and its scheduling differs from the FPGA by up to a frame.
 No music or recorded samples are required.
+
+## Inspect a sound
+
+Choose **Machine → Audio → Inspect a voice**. Leave the selector on **Last**
+to follow the game's most recent SFX command, or choose a particular effect.
+Use **Listen** to play it once. Drag on the stereo waveform to select a sample.
+For example, Nova at sample 8,145 gives left −936 and right −1,248. Follow
+`wave`, `volume`, `product` or either output to the NAND gates behind it.
+
+Switch the Logic circuit to **HDMI audio packet**. Choose a character from
+0 to 31. The blue lane carries the header and the island start marker.
+The green and red lanes carry adjacent bits of each subpacket. Try the last
+four characters to inspect the sample check bits. These probes reconstruct
+one isolated voice starting at channel-status index zero with both sync
+signals low. The real transmitter mixes the active voices, advances the
+channel index continuously and inserts metadata in a second packet.
 
 ## G16 interface
 
@@ -39,7 +55,7 @@ multiplier and two accumulators service all eight slots in 89 clocks.
 The maximum magnitude of their sum is 32,640. The [browser implementation](../web/effects.js)
 independently constructs each voice with integer arithmetic.
 
-## Transmitter
+## Experimental transmitter
 
 The optional [audio transport](../rtl/av.v) takes the same Vesper pixels
 as the video-only build. It delays the timing coordinates four clocks to
@@ -70,23 +86,30 @@ N = 6,144 and CTS = 74,250. The other two metadata packets occur at lines
 rate. Each packet carries one header and four subpackets with separate BCH
 check bytes. Channel status and block starts repeat every 192 samples.
 
-The wire format follows the [HDMI 1.3a specification, sections 5, 7 and 8](https://ez.analog.com/cfs-file/__key/telligent-evolution-components-attachments/00-317-00-00-00-05-21-37/HDMISpecification13a.pdf#page=59).
+The wire format follows the [HDMI 1.3a specification, sections 5, 7 and 8](https://ez.analog.com/cfs-file/__key/telligent-evolution-components-attachments/00-317-00-00-00-05-21-37/HDMISpecification13a.pdf#page=75).
+Channel 0 bit D3 goes low at pixel 1440 and high for the remaining 63
+characters. The second packet continues the same island. See Figure 5-3
+and the [HDMI compliance test for preambles and guard bands](https://e2e.ti.com/cfs-file/__key/communityserver-discussions-components-files/388/1222.HDMI_2D00_CTS_2D00_1.4b.pdf#page=157).
 The [ALSA channel status definitions](https://www.alsa-project.org/alsa-doc/alsa-lib/asoundef_8h_source.html)
 are a second reference for consumer PCM. The circuit and receiver in this
 project are original implementations.
 
 ## Tests and diagnostics
 
-Run `python -m unittest tests.test_audio -v`. The first test compares 35,000
-stereo samples, including silence and overlapping retriggers. The second
-runs three video frames using independent oscillator and pixel clocks. It
-recovers RGB, checks control intervals and sends the raw island symbols to
-a Python receiver. This checks all packet residues, metadata checksums, sync,
-channel flags, stereo parity and 2,400 samples against the browser output.
-It also tests rejection of a damaged subpacket.
+Run `python -m unittest tests.test_audio -v`. The tests compare 35,000
+mixed stereo samples, including silence and overlapping retriggers. The NAND
+voice circuit checks all 106,496 sample updates across the eight effects.
+The link test flips between two real game display lists over three frames
+using independent oscillator and pixel clocks. It recovers RGB, checks control
+intervals and sends the raw island symbols to a Python receiver. This checks
+all packet residues, metadata checksums, sync, markers, channel flags,
+stereo parity and 2,400 samples against the browser output. The NAND packet
+circuit checks each of the 72,000 three-lane audio characters. Negative
+tests corrupt a subpacket and three positions of the island start marker.
 
-On an idle board, `python -m tools.device_test --load-audio` replaces the
-volatile configuration and runs the hardware replays. For read-only
+For development only, `python -m tools.device_test --load-audio` replaces
+the volatile configuration with the experimental build. This can leave
+the screen black. Restore the game with **Load FPGA.cmd**. For read-only
 diagnostics use `python -m tools.board`. The ports report contains
 `hdmi_audio`, an eight-bit rolling `samples` counter, and `level`, a
 short activity indicator that falls to zero in silence. Those taps are

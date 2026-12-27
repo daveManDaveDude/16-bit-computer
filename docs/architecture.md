@@ -93,7 +93,7 @@ mode. Two synchronized user buttons are debounced for 65,536 oscillator
 cycles. The host can OR in a key mask over ER1. INPUT carries a seven-bit
 character with a toggling strobe in bit 7 so repeated letters are distinct.
 SFX values 1–8 denote blaster, shield, explosion, damage, wave, Nova,
-pickup and game over. The browser and the optional HDMI sound build
+pickup and game over. The browser and the experimental HDMI sound build
 synthesize the same [eight voices](audio.md). FPGA status exposes the
 latest event and an eight-bit event count. The audio variant also reports
 a sample counter and a decay indicator for non-silent output.

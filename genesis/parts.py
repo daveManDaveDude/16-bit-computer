@@ -203,8 +203,9 @@ def controls():
 
 @lru_cache(maxsize=1)
 def circuits():
+    from .sound import voice, island
     return dict(cells=register(),beam=beam(),mixer=palette(),object=sprite(),
-                link=link(),buttons=controls())
+                link=link(),buttons=controls(),voice=voice(),island=island())
 
 
 def settle(g,values):

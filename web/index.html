@@ -100,6 +100,18 @@
           <label id="channel">Lane<select id="lane"><option value="0">Red</option><option value="1">Green</option><option value="2">Blue</option></select></label>
         </div>
         <label id="registerPin" hidden>Register<select id="registerName"></select></label>
+        <div id="audioScope" hidden>
+          <div class="effectTools">
+            <select id="effectPick" aria-label="Effect voice"></select>
+            <button id="listen" data-icon="on" title="Play this isolated effect once">Listen</button>
+          </div>
+          <canvas id="samplePlot" aria-label="Stereo effect waveform" title="Drag across the waveform to select a sample"></canvas>
+          <div class="effectTools">
+            <label>Sample<input id="sampleN" type="number" min="0" aria-label="Sample number"></label>
+            <label id="charPin">Character<input id="charN" type="number" min="0" max="31" aria-label="HDMI character"></label>
+            <output id="sampleTime"></output>
+          </div>
+        </div>
         <label id="ramPin" hidden>Cell address (decimal)<input id="cellAddress" type="number" min="0" max="4095" value="0"></label>
         <label>Watched signal<select id="signal"></select></label>
         <div id="bits"></div>

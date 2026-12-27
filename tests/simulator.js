@@ -2,6 +2,7 @@
 "use strict";
 const assert=require("node:assert/strict");
 require("../web/machine.js");
+require("../web/effects.js");
 require("../web/probes.js");
 const cart=require("../build/game.json"),net=require("../build/fabric.json");
 const isa=new G16.Computer(cart,net),gates=new G16.Computer(cart,net);
@@ -83,6 +84,25 @@ for(const [x,y] of [[0,0],[160,155],[160,0],[123,149],[319,179],[16,64],[65,6],[
     }
 }
 const pc=isa.pc;
+for(let id=1;id<=8;id++) {
+    scope.voiceId=id;
+    for(const t of [0,1,31,32,127,129,191,192,257,65535]) {
+        scope.sampleNumber=t;
+        const {before,events}=scope.sample("Effect voice");
+        const voice=scope.blocks.voice,pcm=scope.pcm;
+        assert.deepEqual(replay(before,events),voice.values);
+        assert.equal(G16.signed(voice.read("left")),pcm.left[scope.sampleNumber]);
+        assert.equal(G16.signed(voice.read("right")),pcm.right[scope.sampleNumber]);
+        for(const n of [0,5,27,31]){
+            scope.character=n;
+            const packet=scope.sample("HDMI audio packet"),hw=scope.blocks.island;
+            assert.deepEqual(replay(packet.before,packet.events),hw.values);
+            assert.equal(hw.read("character"),n);
+            assert.equal(hw.read("blue_nibble")>>3,Number(n!==0));
+            assert.equal(hw.read("paired"),Number((scope.sampleNumber&15)<2));
+        }
+    }
+}
 assert.equal(isa.frame(0,new Set([pc])),false);
 assert.equal(isa.pc,pc);
 assert.equal(isa.frame(0,new Set([pc]),true),true);

@@ -13,9 +13,8 @@ Connect the board by its USB-C data port and plug its video output into an
 HDMI display. Select the matching input. If Sundiver is already running, the
 board needs no PC program to play.
 
-To reload after power loss, run **Load HDMI Sound.cmd** from the extracted
-archive for stereo game effects. The title is quiet. **Load FPGA.cmd**
-provides video only on the same connector. Both loaders use Python 3.11
+To reload after power loss, run **Load FPGA.cmd** from the extracted
+archive. The tested build sends video only. The loader uses Python 3.11
 or newer on Windows and the stock FTDI D2XX driver.
 The loader looks for a single compatible Tang USB debugger and checks the
 GW2A(R)-18C device ID. It replaces the current volatile FPGA configuration.
@@ -35,13 +34,12 @@ The display continues refreshing while the computer is frozen.
 
 If your board uses an openFPGALoader-compatible driver, the alternative
 SRAM command from the extracted directory is
-`openFPGALoader -b tangnano20k -m build/genesis-audio.fs`. Substitute
-`build/genesis.fs` for video only. The included USB
+`openFPGALoader -b tangnano20k -m build/genesis.fs`. The included USB
 controller and hardware tests use Windows D2XX specifically.
 
 ## Load your own program
 
-After either FPGA loader, close the controller and drop a .hex file from
+After loading the FPGA, close the controller and drop a .hex file from
 Studio onto **Load Cartridge.cmd**. Double-clicking the command opens a
 file picker. For a .gl program the Tang will compile the source first.
 The PC provides disk space through USB. Keep the entry point and its
@@ -49,7 +47,7 @@ includes in a single folder with at most 31 Glimmer files. Try
 **examples/drift.gl**, then use the two buttons to steer the ship.
 
 This replaces temporary program memory and starts a fresh session. The
-game and high score reset. To restore Sundiver, use either FPGA loader
+game and high score reset. To restore Sundiver, use **Load FPGA.cmd**
 or `python -m tools.workshop --game`. The [Forge guide](forge.md)
 explains how to compile an entire cartridge and rebuild Forge on the Tang.
 
@@ -97,6 +95,9 @@ pause key. P leaves Beacon and the display running.
   and click the picture. On **Logic** try Sprite fetch, Colour mixer or TMDS lane.
   H and V are physical pixel clocks and scan lines. Each logical pixel spans
   four of each. Adjacent identical inputs show **Steady**.
+* **Machine → Audio → Inspect a voice** opens a stereo waveform. Choose an
+  effect, click **Listen**, then drag over the plot to inspect a sample.
+  Switch to **HDMI audio packet** to see the three encoded lanes.
 * Pick a named bus and bit, click a gate to trace its inputs and use the back
   arrow to retrace the path. Drag the canvas or use the mouse wheel. Wire IDs
   are local to the selected circuit. Replay freezes execution and shows

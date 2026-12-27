@@ -16,6 +16,7 @@ class LogicView {
         this.zoom=1; this.x=0; this.y=0;
         this.input=id=>document.getElementById(id);
         this.timing=new TimingView(this);
+        this.audioScope=new G16.VoiceView(this);
         const reg=this.input("registerName");
         for(const [key,name] of Object.entries(probes.registers))reg.add(new Option(name,key));
         reg.onchange=()=>{probes.register=reg.value;this.last=null;this.update(this.isRunning);};
@@ -104,6 +105,8 @@ class LogicView {
         this.net=this.hw.net;
         this.input("wire").max=this.hw.size-1;
         this.input("coordinates").hidden=!["beam","object","mixer","link"].includes(block);
+        this.input("audioScope").hidden=block!=="voice"&&block!=="island";
+        this.input("charPin").hidden=block!=="island";
         this.input("horizontal").value=this.probes.h;
         this.input("vertical").value=this.probes.v;
         this.input("channel").hidden=block!=="link";
@@ -211,6 +214,7 @@ class LogicView {
             } else {
                 trace=this.probes.sample(this.part);
                 this.note=trace.note;
+                if(!this.input("audioScope").hidden)this.audioScope.draw();
             }
             this.base=trace.before;this.events=trace.events;
             this.timing.capture(trace);

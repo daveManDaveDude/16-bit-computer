@@ -273,3 +273,35 @@ without registering a proprietary tool licence.
   3,797-frame physical replay. The audio variant reported an active mixer
   and 23 distinct sample counter readings across 24 launch frames.
   These digital checks stop before the speakers.
+
+### The TV caught a gap in the receiver
+
+* The owner saw the 9C7E picture go black and recover repeatedly. No
+  effects reached the TV speakers. Restored A2E9 immediately in SRAM.
+  A good mixer probe and a zero BCH syndrome had been insufficient.
+* Rechecked the data island against HDMI figure 5-3 and the preamble
+  compliance checks linked from [Sound](audio.md). Channel 0 D3 was
+  stuck high. The first character after the leading guard must clear it.
+  A new receiver assertion failed on the old capture at character zero
+  of the very first line. Fixed the transmitter at pixel 1440. Deliberately
+  damaged characters 0, 1 and 32 to check both sides of the boundary.
+* Replaced the test pattern and assumed four-stage delay in the link
+  bench with Vesper, two game display lists, and page flips. Decoded all
+  2,764,800 RGB pixels and 2,400 sample pairs from the new transmission.
+  Route 0D2E uses 7,059 LUT4, 5,413 DFF and 43 BSRAM. Pixel clock maximum
+  was 108.74 MHz against 74.25 MHz required.
+* Added two parts to the inspector. A 3,068-NAND voice circuit unrolls
+  the signed shift-and-add operations and a 2,675-NAND circuit produces
+  the sample packet characters. Verified all 106,496 updates from the
+  eight effects against the browser renderer and 72,000 three-lane
+  characters against the RTL output.
+  The waveform picker can isolate Nova at sample 8,145, trace the packet,
+  then follow the last sound triggered in the game.
+* Loaded 0D2E into SRAM. The physical board again matched 1,000 steps,
+  135 writes and all 3,797 frame snapshots, with 23 different sample
+  counter readings across the 24-frame audio check. The mixer hit 7/7.
+  The TV showed a continuous black picture. Fixing D3 was necessary for
+  the protocol but failed to restore the link. The end-to-end cause
+  remains unresolved. Restored the video-only A2E9 and the owner confirmed
+  a stable picture again on HDMI 2. Withdrew the audio configuration from
+  the portable ZIP. Keep the experimental sources and tests for diagnosis.

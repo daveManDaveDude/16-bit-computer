@@ -9,15 +9,22 @@ module av_tb;
     wire [9:0] y;
     wire de,hs,vs,tick;
     raster timing(clk,reset,x,y,de,hs,vs,tick);
-    wire [23:0] sample={x[7:0],y[7:0],x[7:0]^y[7:0]};
-    reg [26:0] v0=0,v1=0,v2=0,v3=0;
-    always @(posedge clk) begin
-        v0 <= {sample,de,hs,vs};
-        v1 <= v0;v2 <= v1;v3 <= v2;
-    end
+    // Use the actual four-stage display datapath. A timing surrogate
+    // could conceal a disagreement between pixel DE and the guards.
+    reg [31:0] lists[0:511];
+    reg [23:0] pixels[0:115199];
+    reg [8:0] addr=0;
+    reg writing=0,request=1;
+    wire page,overrun,active,ho,vo;
+    wire [23:0] rgb;
+    wire [15:0] digest,refresh;
+    wire [31:0] config_word=lists[{request,8'd255}];
+    display screen(osc,writing,addr,lists[addr],request,config_word[7:0],config_word[9:8],
+                   clk,reset,x,y,de,hs,vs,tick,page,overrun,rgb,active,ho,vo,digest,refresh);
+    always @(negedge clk) if(!reset && x==0 && y==719)request=!request;
     wire [29:0] symbols;
     wire [11:0] meter;
-    av_link dut(clk,reset,x,y,v3[26:3],v3[2],v3[1],v3[0],osc,reset,fire,command,symbols,meter);
+    av_link dut(clk,reset,x,y,rgb,active,ho,vo,osc,reset,fire,command,symbols,meter);
 
     task effect;
         input [15:0] code;
@@ -67,6 +74,15 @@ module av_tb;
         if(!$value$plusargs("FRAMES=%d",frames))frames=3;
         fd=$fopen("build/islands.hex","w");
         if(!fd)$fatal(1,"islands file");
+        $readmemh("build/av-lists.hex",lists);
+        $readmemh("build/av-pixels.hex",pixels);
+        @(negedge osc);
+        writing=1;
+        repeat(512) begin
+            @(negedge osc);
+            addr=addr+1'b1;
+        end
+        writing=0;
         repeat(8) @(negedge clk);
         reset=0;
         seen_level=0;
@@ -85,7 +101,8 @@ module av_tb;
                 $fatal(1,"Sample count at line %d got %d",line_no,meter[7:0]);
             if(h<1280 && v<720) begin
                 colour={decode(symbols[29:20]),decode(symbols[19:10]),decode(symbols[9:0])};
-                if(colour!=={h[7:0],v[7:0],h[7:0]^v[7:0]})
+                if(overrun || page!==(1-(line_no/750)%2)) $fatal(1,"Page timing %d",page);
+                if(colour!==pixels[page*57600+(v/4)*320+h/4])
                     $fatal(1,"RGB %d %d %h",h,v,colour);
             end else if(h>=1440 && h<=1503) begin
                 $fdisplay(fd,"%08h",symbols);

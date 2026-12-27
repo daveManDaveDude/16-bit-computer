@@ -1,6 +1,12 @@
 """Independent receiver for the optional 720p60 audio transport."""
 from collections import Counter
+from struct import Struct
 import unittest
+from genesis.gatevideo import Lanes, pack
+from genesis.art import assets
+from genesis.machine import Machine
+from genesis.video import render
+from tools.build import cartridge
 from tools.fpga import BUILD, run
 
 TERC4 = {int(bits, 2):i for i,bits in enumerate((
@@ -28,15 +34,19 @@ def payload(bits):
     return sum(b<<i for i,b in enumerate(bits[:-8])).to_bytes(len(bits)//8-1,"little")
 
 
-def receive(words, vs):
+def receive(words, vs, first=True):
     if len(words)!=32:
         raise ValueError("Short packet")
     cells=[[] for _ in range(4)]
     header=[]
-    for word in words:
+    for character,word in enumerate(words):
         b,g,r=[TERC4[(word>>n)&1023] for n in (0,10,20)]
         if b&3!=2*vs:
             raise ValueError("Sync changed during data island")
+        # The D3 marker is outside the BCH-protected header. It is low
+        # only on the first character of the entire island (HDMI Fig 5-3).
+        if (b>>3) != int(not first or character!=0):
+            raise ValueError(f"Bad data island marker at character {character}")
         header.append(b>>2&1)
         for j,cell in enumerate(cells):
             cell.extend((g>>j&1,r>>j&1))
@@ -51,8 +61,39 @@ class SoundTests(unittest.TestCase):
     def test_voices(self):
         self.assertIn("PASS 35,000",simulate("effects",["effects"]))
 
+    def test_nand_voices(self):
+        layout=Struct("<HHIIHHIIHHHH")
+        raw=(BUILD/"voices.bin").read_bytes()
+        self.assertEqual(len(raw),sum(1<<d for d in (12,12,13,14,14,14,13,15))*layout.size)
+        for offset in range(0,len(raw),4096*layout.size):
+            data=list(zip(*layout.iter_unpack(raw[offset:offset+4096*layout.size])))
+            hw=Lanes("voice",len(data[0]))
+            for k,values in zip(("slot","age","phase","pitch","noise","pole"),data[:6]):
+                hw.set(k,pack(values,len(hw.g.inputs[k])))
+            hw.run()
+            for k,words in zip(("next_phase","next_pitch","next_noise","next_pole","left","right"),data[6:]):
+                self.assertEqual(hw.bits(k),pack(words,len(hw.g.names[k])),f"{k} at byte {offset}")
+
     def test_transport(self):
-        self.assertIn("PASS video",simulate("av",["video","effects","av"]))
+        # Two complete G16 display lists. Flip between the title and
+        # gameplay, crossing two vertical boundaries during transmission.
+        game=Machine(cartridge().image)
+        game.frame()
+        title=(game.front.copy(),game.output)
+        for key in [4,0]+[4]*50+[5]*25+[4]*30:
+            game.frame(key)
+        lists=[]
+        colours=[]
+        for words,mode in ((game.front,game.output),title):
+            objects=[p | (a<<16) for p,a in zip(words[::2],words[1::2],strict=True)]
+            self.assertLessEqual(len(objects),255)
+            lists.extend(objects+[0]*(255-len(objects))+[len(objects)|(mode&3)<<8])
+            for px in render(assets(),words,mode):
+                r,g,b=px>>11,(px>>5)&63,px&31
+                colours.append((r<<19)|(r>>2<<16)|(g<<10)|(g>>4<<8)|(b<<3)|(b>>2))
+        (BUILD/"av-lists.hex").write_text("".join(f"{x:08x}\n" for x in lists))
+        (BUILD/"av-pixels.hex").write_text("".join(f"{x:06x}\n" for x in colours))
+        self.assertIn("PASS video",simulate("av",["video","display","effects","av"]))
         self.check_stream()
 
     def check_stream(self):
@@ -62,13 +103,14 @@ class SoundTests(unittest.TestCase):
         self.assertEqual(len(samples),2400)
         counts=Counter()
         stamps=[]
+        audio=[]
         count=0
         for i in range(2250):
             v=(720+i)%750
             vs=725<=v<730
             for offset in (0,32):
                 begin=64*i+offset
-                head,parts=receive(words[begin:begin+32],vs)
+                head,parts=receive(words[begin:begin+32],vs,offset==0)
                 data=b''.join(parts)
                 kind=head[0]
                 counts[kind]+=1
@@ -78,6 +120,7 @@ class SoundTests(unittest.TestCase):
                     self.assertEqual(offset,0)
                     self.assertIn(head[1],(1,3))
                     self.assertEqual(head[2]&15,0)
+                    audio.append((begin,count,head[1]==3,int(vs)))
                     block=0
                     for j,part in enumerate(parts):
                         if not (head[1]>>j&1):
@@ -123,6 +166,25 @@ class SoundTests(unittest.TestCase):
         self.assertEqual(count,len(samples))
         self.assertEqual(counts,{2:2250,0x82:3,0x84:3,1:50,0:2194})
         self.assertEqual(stamps,list(range(2,2250,45)))
+        # Drive the independent NAND encoder from PCM and position only.
+        # All 72,000 three-lane symbols must match the raw RTL transmission.
+        for a in range(0,len(audio),250):
+            batch=audio[a:a+250]
+            hw=Lanes("island",32*len(batch))
+            fields=[]
+            expected=[]
+            for first,n,two,vs in batch:
+                l,r=divmod(samples[n],65536)
+                l1,r1=divmod(samples[n+1] if two else 0,65536)
+                fields.extend((l,r,l1,r1,int(two),n%192,i,vs<<1) for i in range(32))
+                expected.extend(words[first:first+32])
+            for k,values in zip(("left","right","left_1","right_1","paired","index","character","sync"),
+                                zip(*fields),strict=True):
+                hw.set(k,pack(values,len(hw.g.inputs[k])))
+            hw.run()
+            raw=pack(expected,30)
+            self.assertEqual(hw.bits("blue")+hw.bits("green")+hw.bits("red"),raw,
+                             f"NAND island symbol at line {a}")
         # Ensure the checker actually notices a corrupted data bit with a
         # legal TERC4 representation. Toggle a green bit in subpacket zero.
         broken=words[:32]
@@ -131,3 +193,13 @@ class SoundTests(unittest.TestCase):
         broken[10]^=(code^other)<<10
         with self.assertRaisesRegex(ValueError,"BCH"):
             receive(broken,False)
+        # All three corruptions leave the BCH data and sync untouched.
+        # One reproduces the 9C7E transmitter's constant-high D3 fault.
+        for position in (0,1,32):
+            offset=position//32*32
+            broken=words[offset:offset+32]
+            code=words[position]&1023
+            other=next(w for w,val in TERC4.items() if val==TERC4[code]^8)
+            broken[position%32]^=code^other
+            with self.assertRaisesRegex(ValueError,"island marker"):
+                receive(broken,False,offset==0)

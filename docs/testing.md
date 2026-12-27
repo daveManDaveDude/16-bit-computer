@@ -33,7 +33,7 @@ on 127.0.0.1 port 7616. The game needs no server when bundled.
 | [Forge RTL](../tests/forge_tb.v) | Compile the minimal sprite on the Verilog CPU. In full mode the RTL executes both generations and builds Beacon with Sundiver. Check all words, RAM usage, data boundaries, token counts and exact retirement counts against the Python processor. |
 | [Workshop](../tests/workshop_tb.vh) | Repeat through the actual synchronous program memory, loader and disk cache. Check word-for-word upload, normal INPUT/OUT, stale IDs, corrupted transfers and dirty writeback. Full mode exercises evictions over the complete bootstrap. |
 | [Video](../tests/test_video.py) | Compare all 57,600 logical samples from the NAND and reference renderers, then 921,600 active RTL pixels per frame for two scenes. Validate sync timing, clipping, mirroring, doubling and scan digest. |
-| [Sound](../tests/test_audio.py) | Compare every stereo sample in an eight-voice test. Decode three 720p frames, including all control intervals, 4,500 packets, clock continuity and 2,400 audio frames. |
+| [Sound](../tests/test_audio.py) | Check 106,496 NAND voice updates, 35,000 mixed stereo samples and 72,000 audio packet characters. Decode three 720p game frames, including control intervals, 4,500 packets, clock continuity, start markers and 2,400 audio frames. |
 | [Link](../tests/test_links.py) | Decode all 65,536 ordered byte pairs, check control codes, running bias and NAND symbols against RTL. Exercise all UART bytes and framing faults. |
 | [Workbench](../tests/simulator.js) | Compare JS gate and instruction execution, RAM, stacks, live probes, delayed events and breakpoint handling. |
 | [Endurance](../tools/endurance.py) | Compare browser engines on every instruction, then both and RTL against the Python processor at every SHOW. |
@@ -96,8 +96,8 @@ the matching SRAM image and perform all device checks.
 python -m tools.device_test --load
 ```
 
-Use `--load-audio` in place of `--load` to test the HDMI sound variant.
-This adds a check of the physical mixer output and sample counter. See
+The development flag `--load-audio` tests an experimental transmitter
+that lost sync on HDMI 2. It checks the mixer output and sample counter. See
 [the audio guide](audio.md) for receiver tests and limits.
 
 The test first compares 1,000 individual retirements and each RAM write

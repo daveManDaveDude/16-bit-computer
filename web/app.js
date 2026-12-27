@@ -178,6 +178,14 @@ function stopEffects() {
 cpu.onSound=id=>{
     pulse=performance.now();
     if(!soundEnabled||!audio||id<1||id>8)return;
+    playEffect(id);
+};
+$("listen").onclick=()=>{
+    if(!audio)audio=new AudioContext();
+    audio.resume();
+    playEffect(probes.effectData().id);
+};
+function playEffect(id){
     if(!audioBuffers.has(id)) {
         const pcm=G16.effectPCM(id);
         const buffer=audio.createBuffer(2,pcm.length,pcm.rate);
@@ -194,7 +202,7 @@ cpu.onSound=id=>{
     node.onended=()=>{if(voices.get(id)===node)voices.delete(id);};
     voices.set(id,node);
     node.start();
-};
+}
 const keyMap={ArrowLeft:1,KeyA:1,ArrowRight:2,KeyD:2,Space:4,Enter:4,KeyZ:4,KeyX:8,ShiftLeft:8,ShiftRight:8,KeyP:16,Escape:32};
 const held=new Map();
 function applyKeys() {
@@ -242,7 +250,7 @@ const parts=[
     ["Processor","cpu","G16 · 16 bit","Arithmetic unit","sum"],
     ["Work RAM","ram","4,096 words","Work RAM","address"],
     ["Display","monitor","320 × 180","Colour mixer","colour"],
-    ["Audio","sound","Effects","Audio port","sfx"]
+    ["Audio","sound","8 voices","Effect voice","left"]
 ];
 $("map").innerHTML=parts.map(([name,img,desc],i)=>'<button data-part="'+i+'">'+icon(img)+
     '<span><strong>'+name+'</strong><small>'+desc+'</small></span></button>').join("");
@@ -252,7 +260,7 @@ for(const b of $("map").children)b.onclick=()=>{
 };
 function drill() {
     const [,,,comp,signal]=parts[part];
-    logic.choose(comp,signal,part===2?7:0);select("logic");
+    logic.choose(comp,signal,part===2?7:part===5?9:0);select("logic");
 }
 $("drill").onclick=drill;
 $("screen").onclick=e=>{
@@ -267,6 +275,8 @@ $("readout").onclick=e=>{
     const a=e.target.closest("[data-target]");
     if(!a)return;
     if(a.dataset.target==="logic")drill();
+    else if(a.dataset.target==="sfx"){logic.choose("Audio port","sfx");select("logic");}
+    else if(a.dataset.target==="packet"){logic.choose("HDMI audio packet");select("logic");}
     else if(a.dataset.target==="pixel") {
         setRun(false);$("screen").classList.add("probing");
         toast("Click a pixel on the game screen");
@@ -329,8 +339,8 @@ function inspector() {
              block("Display list",row("Front words",cpu.front.length)+row("Back words",cpu.back.length)+jump("pixel","Probe a pixel")+jump("logic","Trace colour mixer"));
     } else {
         html=block("Effects port",row("Last event","$"+hex(cpu.sound))+bits(cpu.sound)+row("Output",soundEnabled?"Enabled":"Muted"))+
-             block("Events",["Blaster","Shield hit","Explosion","Hull hit","Wave","Nova","Pickup","Signal lost"].map((name,i)=>row(name,hex(i+1,2),cpu.sound===i+1?"on":"")).join(""))+
-             block("Trigger",jump("logic","Inspect SFX"));
+             block("Events",G16.effectNames.map((name,i)=>row(name,hex(i+1,2),cpu.sound===i+1?"on":"")).join(""))+
+             block("48 kHz stereo",jump("logic","Inspect a voice")+jump("packet","Trace HDMI audio")+jump("sfx","Inspect SFX"));
     }
     $("readout").innerHTML=html;
 }

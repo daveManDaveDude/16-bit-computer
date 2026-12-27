@@ -9,7 +9,7 @@ from .web import bundle
 
 
 FILES = ["build/Genesis.html","build/genesis.fs","Play Sundiver.cmd","Load FPGA.cmd",
-         "build/genesis-audio.fs","Load HDMI Sound.cmd","docs/audio.md",
+         "docs/audio.md","docs/journal.md",
          "Load Cartridge.cmd","build/program.hex","build/forge.hex","tools/disk.py","tools/workshop.py",
          "FPGA Controller.cmd","tools/__init__.py","tools/board.py","tools/pad.py",
          "tools/fpga.py","tools/tang.py","docs/play.md","docs/orbit.md","docs/glimmer.md",
@@ -40,7 +40,6 @@ def package(output):
     if [int(w,16) for w in program] != sim["rom"]+[1]*(len(program)-len(sim["rom"])):
         raise ValueError("Simulator ROM differs from the hardware program")
     code=check_board("")
-    sound=check_board("-audio")
     bundle()
     data = {}
     for path in FILES:
@@ -52,15 +51,15 @@ def package(output):
         "PROJECT GENESIS  /  SUNDIVER\r\n\r\n"
         "Extract the entire archive. Open build/Genesis.html in a desktop browser.\r\n"
         "Hold Space to launch and shoot. Arrows move. X activates Nova. Esc opens Beacon.\r\n"
-        "Press M for browser effects. On a Tang Nano 20K run Load HDMI Sound.cmd\r\n"
-        "or Load FPGA.cmd for video only. Both use volatile SRAM. Requires Windows,\r\n"
+        "Press M for browser effects. On a Tang Nano 20K run Load FPGA.cmd.\r\n"
+        "Video only over HDMI. Uses volatile SRAM. Requires Windows,\r\n"
         "Python 3.11+ and the stock D2XX driver. Use FPGA Controller.cmd for PC keys.\r\n"
         "Read docs/play.md and docs/orbit.md for controls and BASIC.\r\n"
         "Open Studio to edit Glimmer and rebuild a cartridge. See docs/forge.md.\r\n"
-        "After either loader, use Load Cartridge.cmd to run a .hex file or compile a .gl\r\n"
+        "After loading, use Load Cartridge.cmd to run a .hex file or compile a .gl\r\n"
         "program on the Tang. Close FPGA Controller before changing cartridges.\r\n"
         "Source and tests: https://github.com/daveManDaveDude/16-bit-computer\r\n"
-        f"USERCODE {sound:04X} with sound, {code:04X} video only. {len(sim['rom'])} words\r\n").encode("ascii")
+        f"USERCODE {code:04X}. {len(sim['rom'])} words\r\n").encode("ascii")
     data["SHA256SUMS.txt"]="".join(digest(b)+"  "+p+"\n" for p,b in data.items()).encode("ascii")
     with ZipFile(output,"w") as z:
         for path,b in data.items():
@@ -70,7 +69,7 @@ def package(output):
         for path,b in data.items():
             if z.read("Genesis16/"+path)!=b:
                 raise OSError(f"Archive failed readback for {path}")
-    print(f"Verified {output.name} ({output.stat().st_size:,} bytes), audio {sound:04X}, video {code:04X}")
+    print(f"Verified {output.name} ({output.stat().st_size:,} bytes), video {code:04X}")
 
 
 if __name__ == "__main__":
