@@ -491,3 +491,90 @@ without registering a proprietary tool licence.
   `5ba62de141f95bdd8ed4db9661092a7c274391a3b15e260d7e1cd2443c32c84a`.
   The HDMI launcher selects 8E and checks it after loading. A bare 19F8
   starts in mode 00. Added tests for failed selection and recovery.
+
+### 27 December 2026 · Autonomous TV startup
+
+* The previous game needed AD8E from a PC after loading. Made 8E the
+  default of the TV transmitter and kept the diagnostic switch. Changed
+  the normal scanout test to withhold the mode request. The simulator
+  now fails if the new image depends on its loader to start audio.
+* Routed both images with seed 2. The TV build D863 uses 4,792 LUT4s,
+  2,884 registers and 39 of 46 block RAMs. Its pixel path reported
+  105.61 MHz against the 74.25 MHz target. BDD7, the video-only Workshop
+  build, reported 96.79 MHz. Only D863 was put on the TV in this round.
+  Its .fs SHA-256 is
+  `2a97ededaec7d5b55cc756a137f8dea57d42c267a7acef94fed3d343415d683e`.
+* First tried the TV image in temporary SRAM. The physical mode was 8E
+  without an enable command. All six quiet signatures matched. The owner
+  confirmed a steady picture and game effects through the TV.
+* Tested reads separately before enabling any flash operation. The
+  existing D2XX transport can reach the external SPI chip using Gowin's
+  MSPI instruction. The data comes back a bit late. A one-bit correction
+  and per-byte reversal produced the expected JEDEC ID, SFDP geometry
+  and bitstream header. The flash holds the bytes in file bit order.
+  The reversed SRAM transport buffer would be wrong here.
+* Two complete 8 MiB reads, at 2,048 and 2,032 bytes per transfer,
+  produced an identical local backup. Rehearsed the install and restore
+  on a simulated SPI NOR using the actual FTDI byte stream. The whole
+  chip matched the backup after 3,767 erase or page commands each way.
+  A separate test protects newer data beyond the 907,418-byte stream,
+  including the last 1,894 bytes sharing its final erase sector.
+* With approval, backed up the original image again and programmed all
+  222 changed sectors. The two saved images matched. Verified each sector
+  and all 8 MiB including the region outside the update. The first RELOAD
+  check timed out at status 4460. A fresh probe read 6020, DONE and D863.
+  The CPU was advancing, the PLL was locked and HDMI was already in 8E.
+  The silent link matched all six signatures over 100 different sample
+  counter readings. No additional flash write or SRAM upload was needed.
+* A cold start with USB power removed and reconnected produced a steady
+  picture and game sounds on HDMI 2, confirmed by the owner. Separated
+  the startup timeout from write verification. Allow two quiet seconds
+  and poll every 100 ms for up to ten more. Added simulations for slow
+  startup, a stuck board and a wrong USERCODE. Kept the backups private.
+  Restoring the previous image remains an offline test.
+
+### 27 December 2026 · A pointer for Beacon
+
+* Used the onboard UART for input and JTAG for initial identification.
+  No driver changes or USB host logic on the G16. A SLIP envelope carries
+  two control masks, one text event, a one-based 320 × 180 pixel position
+  and a CRC. Split the coordinate across the upper bytes of KEYS and INPUT
+  on the same SHOW. Keeping the original low bytes preserves old controls.
+  Orbit must mask INPUT before comparing the strobe or motion types text.
+* The first UART test checked combinational output in the same simulation
+  instant as changing typing mode. Sampling after it settled fixed the
+  test. Added checks for invalid escapes, CRC failures, queue overflow,
+  timeout and resynchronisation. A second bench sends 53 serial reports
+  to the real top module and compares every drawing object, frame cost,
+  control word and BASIC result with the Python CPU.
+* On D863, opened Beacon, paged the RAM monitor forward and back, selected
+  Orbit BASIC, typed a short program and clicked Run. The real processor
+  returned 2026 with no interpreter fault. The serial counters recorded
+  257 accepted reports and zero rejects. This used scripted input through
+  UART B. The displayed pointer and interpretation of each click run
+  in Glimmer on the FPGA.
+* The hidden Tk test exercises focus loss, a pending key and a return
+  to neutral. Windows Tk maps Num Lock to Mod1. The first shortcut filter
+  could block ordinary keys with Num Lock on. Corrected the mask and
+  added a regression. The browser development server also missed the
+  new pointer script. Shared its resource list with the offline builder.
+  Tested clicking and typing in a browser, including 02026 on screen,
+  mouse flight and returning to a suspended session.
+* Checked all 57,600 coordinates and 633 frames of pointer interaction.
+  The peak was 254 objects and 33,540 instructions in the test. The new
+  ROM is 7,326 words with 3,338 static work words. Forge rebuilt itself
+  twice on the Verilog CPU, with and without the Workshop cache. Both
+  5,517-word stages were identical. Compiling the new OS and game took
+  11,352,942 retirements and produced the same words as the seed.
+* The recorded flight kept all 3,180 input masks and its 4,350-point
+  finish on wave four. The new desktop and flight passed the continuous
+  NAND, ISA and RTL replay for 74,550,204 instructions over 3,797 frames.
+  The independent HDMI receiver checked 3,499,315,200 active pixels,
+  2,918,627 packets and 3,037,600 stereo samples without a mode command.
+* Replayed the 53 serial frames separately through both NAND modes,
+  the instruction engines and the Verilog memory system. All 1,183,774
+  retirements and 3,052,800 logical pixels matched. The delayed run
+  observed 991,744,321 CPU pin and gate changes. Also simulated recovery
+  with a missing first page, an interrupted middle erase and a blank
+  startup region. Each restored the original stream while preserving
+  markers in the partial sector and at the end of the chip.

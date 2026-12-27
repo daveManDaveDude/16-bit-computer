@@ -57,6 +57,14 @@ class Board:
                     effect=event&255, port=port, errors=flags>>13, ticks=ticks,
                     hdmi_audio=bool(pins&0x8000), samples=(pins>>4)&255, level=(pins>>12)&7)
 
+    def inputs(self):
+        queued,aux,keys,bad,good,revision,tag=self.ask(0x5004)
+        if (tag,revision)!=(0x534c,0x4701):
+            raise OSError("Load the current Genesis image first. This board lacks the serial input port.")
+        point=(keys>>8)|(aux&0xff00)
+        return dict(accepted=good,rejected=bad,queued=queued,keys=keys&255,
+                    char=aux&255,pointer=((point-1)%320,(point-1)//320) if point else None)
+
     def control(self, mode):
         self.scan(0x2000 | mode)
 

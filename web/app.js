@@ -63,6 +63,8 @@ document.addEventListener("pointerdown",e=>{
 for(const name of ["pointerup","pointercancel","blur"])
     window.addEventListener(name,()=>{inspecting=false;});
 const inputQueue=[];
+const pointer=new G16.Pointer();
+const hasPointer=()=>cart.symbols.pointer&&cart.symbols.task;
 function nextCharacter() {
     if(!(cpu.output&256))inputQueue.length=0;
     else if(inputQueue.length)cpu.aux=((cpu.aux^128)&128)|inputQueue.shift();
@@ -217,6 +219,11 @@ function latchKeys() {
     // A short press during a slow gate frame belongs to the NEXT frame.
     if(cpu.steps===cpu.start){
         cpu.keys=watching?flight[cpu.ticks]:keys|pending;
+        if(!watching&&hasPointer()){
+            pointer.sample(cpu);
+            // Rewind also needs the upper address byte sampled at this boundary.
+            tape.current.aux=cpu.aux;
+        }
         pending=0;
     }
 }
@@ -247,7 +254,7 @@ function restart(demo=false) {
     stopEffects();
     watching=demo;fresh=!demo;skipBreak=false;
     cpu.reset(timed);history.fill(0);keys=pending=0;lastPaint=null;inputQueue.length=0;held.clear();applyKeys();
-    tape.clear();historyBar();
+    pointer.clear();tape.clear();historyBar();
     $("bezel").classList.remove("basic");
     setRun(true);toast(demo?"Recorded flight · Press a game key to take control":"Computer restarted");
 }
@@ -289,7 +296,38 @@ function full() {
     }
 }
 $("full").onclick=$("exitfull").onclick=full;
-$("screen").ondblclick=full;
+const panel=$("screen");
+const useMouse=()=>hasPointer()&&!panel.classList.contains("probing")&&!tape.opened;
+function locate(e){
+    const box=panel.getBoundingClientRect();
+    pointer.move((e.clientX-box.left)*320/box.width,(e.clientY-box.top)*180/box.height);
+}
+panel.addEventListener("pointermove",e=>{
+    if(useMouse()&&!watching)locate(e);
+});
+panel.addEventListener("pointerleave",()=>{if(!pointer.mask)pointer.point=0;});
+panel.addEventListener("pointerdown",e=>{
+    if(!useMouse()||e.button>2)return;
+    e.preventDefault();
+    panel.focus({preventScroll:true});
+    panel.setPointerCapture(e.pointerId);
+    takeControl();
+    locate(e);
+    pointer.button(e.button,true);
+});
+panel.addEventListener("pointerup",e=>{
+    pointer.button(e.button,false);
+    if(e.pointerType==="touch")pointer.point=0;
+});
+panel.addEventListener("lostpointercapture",()=>{pointer.mask=0;});
+panel.addEventListener("pointercancel",()=>pointer.clear());
+panel.addEventListener("contextmenu",e=>{if(hasPointer())e.preventDefault();});
+panel.addEventListener("wheel",e=>{
+    if(!useMouse()||watching||cpu.ram[cart.symbols.task[0]]<2||e.ctrlKey)return;
+    e.preventDefault();
+    pointer.wheel(e.deltaY);
+},{passive:false});
+panel.ondblclick=()=>{if(!hasPointer())full();};
 function help() {
     if($("instructions").open){$("instructions").close();return;}
     $("instructions").showModal();
@@ -338,7 +376,7 @@ function playEffect(id){
     voices.set(id,node);
     node.start();
 }
-const keyMap={ArrowLeft:1,KeyA:1,ArrowRight:2,KeyD:2,Space:4,Enter:4,KeyZ:4,KeyX:8,ShiftLeft:8,ShiftRight:8,KeyP:16,Escape:32};
+const keyMap={ArrowLeft:1,ArrowUp:1,KeyA:1,ArrowRight:2,ArrowDown:2,KeyD:2,Space:4,Enter:4,KeyZ:4,KeyX:8,ShiftLeft:8,ShiftRight:8,KeyP:16,Escape:32};
 const held=new Map();
 function showKeys(mask){
     for(const el of document.querySelectorAll("[data-mask],[data-key]"))
@@ -377,13 +415,13 @@ function key(e,down) {
 }
 window.addEventListener("keydown",e=>key(e,true));
 window.addEventListener("keyup",e=>key(e,false));
-window.addEventListener("blur",()=>{held.clear();pending=0;applyKeys();});
+window.addEventListener("blur",()=>{pointer.clear();held.clear();pending=0;applyKeys();});
 for(const el of document.querySelectorAll("[data-key]")) {
     el.onpointerdown=e=>{e.preventDefault();el.setPointerCapture(e.pointerId);takeControl();const m=+el.dataset.key;held.set(el,m);pending|=m;applyKeys();};
     el.onlostpointercapture=()=>{held.delete(el);applyKeys();};
 }
 const parts=[
-    ["Controller","keys","6 inputs","Controller","keys"],
+    ["Controller","keys","Keys + mouse","Controller","keys"],
     ["Cartridge","rom","Sundiver","Cartridge","rom"],
     ["Processor","cpu","G16 · 16 bit","Arithmetic unit","sum"],
     ["Work RAM","ram","4,096 words","Work RAM","address"],
@@ -460,11 +498,14 @@ function inspector() {
                 block("Instruction activity",graph()+'<div class="meta"><span>'+cpu.lastSteps.toLocaleString("en-US")+' / frame</span><span>'+
                 (cpu.lastSteps/1500).toFixed(1)+'% budget</span></div>',true));
     } else if(part===0) {
+        const point=(cpu.keys>>8)|(cpu.aux&0xff00);
         html=block("Input bus",bits(cpu.keys)+row("Port value","$"+hex(cpu.keys)))+
           block(watching||tape.opened?"Recorded switches":"Live switches",["Left","Right","Fire","Flux","Pause","Desk"].map((n,i)=>row(n,switches&(1<<i)?"Closed":"Open",switches&(1<<i)?"on":"")).join(""))+
-          block("Keyboard",row("Auxiliary","$"+hex(cpu.aux))+jump("logic","Inspect input pins"));
+          block("Keyboard and mouse",row("Auxiliary","$"+hex(cpu.aux))+
+            row("Pointer",point&&hasPointer()?((point-1)%320)+", "+Math.floor((point-1)/320):"—")+
+            row("Select",cpu.keys&128?"Down":"Up")+jump("logic","Inspect input pins"));
     } else if(part===1) {
-        html=block("Glimmer cartridge",row("Title",escape(cart.title))+row("System",cart.symbols.task?"Beacon 1.0":"G16")+
+        html=block("Glimmer cartridge",row("Title",escape(cart.title))+row("System",cart.symbols.task?"Beacon 1.1":"G16")+
             row("Words",cart.rom.length)+row("Address space","16K × 16"))+
             block("Program memory",row("Address","$"+hex(pc))+row("Word","$"+hex(cpu.rom[pc]))+bits(cpu.rom[pc]))+
             block("Source map",row("File",src?escape(src[0]):"runtime")+row("Line",src?src[1]:"—")+jump("code","Open source"));
@@ -729,6 +770,11 @@ function memoryView() {
 }
 function refresh(force=false) {
     if(tab==="machine"){
+        // Keep the host crosshair for flight, probing and slow stepping.
+        // A live Beacon desktop draws its own cursor in the display list.
+        const desk=hasPointer()&&cpu.ram[cart.symbols.task[0]]!==1;
+        panel.classList.toggle("beaconCursor",!!(desk&&running&&!accurate&&useMouse()&&
+                              pointer.point&&cpu.ram[cart.symbols.pointer[0]]));
         if(lastPaint!==cpu.front) {
             video.paint(pixels,cpu.front,cpu.mode);ctx.putImageData(img,0,0);lastPaint=cpu.front;
             probes.focus=cpu.front;

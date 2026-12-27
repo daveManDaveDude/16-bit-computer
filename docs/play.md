@@ -22,22 +22,29 @@ Connect the board by its USB-C data port and plug its video output into an
 HDMI display. Select the matching input. If Sundiver is already running, the
 board needs no PC program to play.
 
-To play with TV sound after power loss, run **Load HDMI Sound.cmd** from
-the current extracted archive. Look for USERCODE **19F8** and the HDMI
+For automatic startup, [install the TV image once](startup.md). To try
+it in temporary memory, run **Load HDMI Sound.cmd** from the current
+extracted archive. Look for USERCODE **D863** and the HDMI
 sound confirmation. The title is silent. Tap either button to launch
 and listen for the engine and shots. The FPGA generates the audio, so
 you can close the loader and play using the two buttons.
 
 Use **Load FPGA.cmd** for video-only output and cartridge development
-(**A2E9**). Both loaders use Python 3.11 or newer on Windows and the
+(**BDD7**). Both loaders use Python 3.11 or newer on Windows and the
 stock FTDI D2XX driver.
 The loader looks for a single compatible Tang USB debugger and checks the
 GW2A(R)-18C device ID. It replaces the current volatile FPGA configuration.
 It leaves flash and the USB drivers alone. Wait for DONE and USERCODE verification.
 Keep USB power on. A new power cycle restores whatever was previously in flash.
 
-The optional **FPGA Controller.cmd** window sends keys from the PC to the
-physical board. Keep it focused while playing and look at the TV. Closing
+**Keyboard and Mouse.cmd** forwards the PC keyboard and mouse while the
+window has focus. Press **F11** to fill the PC screen. Right-click on
+the pad for Beacon. Hold left in the game to steer and fire. Click the
+wheel for Nova. The browser supports these controls directly on the
+picture. See the [input guide](input.md) for the desktop and BASIC.
+
+The separate **FPGA Controller.cmd** window sends keys and debugger
+commands. Keep it focused while playing and look at the TV. Closing
 the window releases the keys. The board times out missing input after
 300 ms. Only one program can use the debugger at a time. Close the controller
 before reloading or running hardware tests.
@@ -61,7 +68,7 @@ controller and hardware tests use Windows D2XX specifically.
 
 ## Load your own program
 
-Close the controller. Run **Load FPGA.cmd** to enable Workshop. The
+Close both input windows. Run **Load FPGA.cmd** to enable Workshop. The
 HDMI sound build uses a fixed ROM. Drop a .hex file from
 Studio onto **Load Cartridge.cmd**. Double-clicking the command opens a
 file picker. For a .gl program the Tang will compile the source first.

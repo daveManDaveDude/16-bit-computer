@@ -60,6 +60,19 @@ class HdmiTests(TestCase):
             self.assertFalse(any(c>>12 in (1,2,3) for c in tap.commands))
         sleep.assert_called_once()
 
+    def test_automatic_sound_needs_no_mode_command(self):
+        for locked in (True,False):
+            tap=Monitor(lost_clock=not locked)
+            tap.mode=hdmi.GAME_MODE
+            if locked:
+                with redirect_stdout(StringIO()):
+                    hdmi.enable_game_audio(board.Board(tap))
+            else:
+                with self.assertRaisesRegex(OSError,"startup link"):
+                    hdmi.enable_game_audio(board.Board(tap))
+            self.assertEqual(tap.page,0)
+            self.assertFalse(any(c>>8==0xad for c in tap.commands))
+
     @patch("tools.hdmi.time.sleep")
     def test_live_controls(self, _):
         tap=Monitor()

@@ -176,7 +176,8 @@ int main(int argc,char **argv) {
             const bool rising=(0x129>>(k%11))&1; // after pixels 0,3,5,8
             const bool swap=rising && t.swap;
 #ifdef CHECK_AUDIO
-            t.link_strobe=frame==0 && k==33;
+            // The production TV profile must work without any USB request.
+            t.link_strobe=receiver.profile!=14 && frame==0 && k==33;
             receiver.pixel(rising && t.retire && t.ir==15,t.a,line,column,frame);
 #endif
             if (rising && t.retire) {

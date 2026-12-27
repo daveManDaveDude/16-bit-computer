@@ -6,6 +6,10 @@ from genesis.isa import hex_words
 from .fpga import ROOT,BUILD
 from .build import cartridge
 
+STYLES=("style.css","panels.css","studio.css")
+SCRIPTS=("machine.js","raster.js","rewind.js","effects.js","drive.js","probes.js",
+         "timing.js","logic.js","studio.js","pointer.js","app.js")
+
 
 def flight():
     """Only offer the recorded buttons with the unmodified game they came from."""
@@ -43,14 +47,15 @@ def bundle(directory=None, *, release_files=None):
     js+="\nwindow.FORGE="+json.dumps(toolchain,separators=(",",":"))+";"
     js+="\nwindow.FLIGHT="+json.dumps(flight())+";"
     (BUILD/"cartridge.js").write_text(js,encoding="utf-8")
-    for name in ("style.css","panels.css","studio.css"):
+    for name in STYLES:
         tag=f'<link rel="stylesheet" href="{name}">'
         content=content.replace(tag,"<style>\n"+(web/name).read_text(encoding="utf-8")+"\n</style>")
-    for name in ("../build/cartridge.js","machine.js","raster.js","rewind.js","effects.js","drive.js","probes.js",
-                 "timing.js","logic.js","studio.js","app.js"):
+    for name in ("../build/cartridge.js",*SCRIPTS):
         tag=f'<script src="{name}"></script>'
         src=(web/name).read_text(encoding="utf-8").replace("</script",r"<\/script")
         content=content.replace(tag,"<script>\n"+src+"\n</script>")
+    if '<script src=' in content or '<link rel="stylesheet"' in content:
+        raise ValueError("An external script or stylesheet is missing from the offline simulator")
     file=target/"Genesis.html"
     file.write_text(content,encoding="utf-8")
     print(f"Standalone simulator: {file} ({file.stat().st_size:,} bytes)")

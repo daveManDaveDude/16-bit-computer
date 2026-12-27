@@ -2,10 +2,9 @@
 from argparse import ArgumentParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .fpga import ROOT, BUILD
+from .web import SCRIPTS, STYLES
 
-FILES = {"/"+name: ROOT/"web"/name for name in (
-    "index.html","style.css","panels.css","studio.css","machine.js","raster.js","rewind.js","effects.js","drive.js","probes.js",
-    "timing.js","logic.js","studio.js","app.js")}
+FILES = {"/"+name: ROOT/"web"/name for name in ("index.html",*STYLES,*SCRIPTS)}
 FILES["/"]=FILES["/index.html"]
 FILES["/build/cartridge.js"]=BUILD/"cartridge.js"
 FILES["/Genesis.html"]=BUILD/"Genesis.html"

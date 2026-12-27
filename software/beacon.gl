@@ -24,6 +24,16 @@ end
 proc dispatch()
   navigate()
   if task = 2
+    if pointer
+      if moved | (edge & click)
+        if (mx >= 40) & (mx < 158) & (my >= 55) & (my < 145)
+          choice = (my-55) / 18
+          if edge & click
+            edge = fire
+          end
+        end
+      end
+    end
     if edge & fire
       if choice = 0
         task = 1
@@ -50,6 +60,15 @@ proc dispatch()
       choice = (choice+1) % 5
     end
   elseif task = 4
+    if edge & click
+      if my >= 145
+        edge = fire
+      elseif mx < 160
+        edge = left
+      else
+        edge = right
+      end
+    end
     if edge & left
       address = (address-8) & 4095
     elseif edge & right
@@ -57,7 +76,7 @@ proc dispatch()
     elseif edge & fire
       task = 2
     end
-  elseif edge & fire
+  elseif edge & (fire | click)
     task = 2
   end
 end
@@ -67,7 +86,7 @@ proc topbar()
   box(0,18,320,1,cyan)
   sprite(27,8,6,6)
   text(21,6,ice,"BEACON")
-  text(64,6,mist,"OS 1.0")
+  text(64,6,mist,"OS 1.1")
   text(245,6,mint,"G16")
   hex4(274,6,white,frame)
 end
@@ -107,7 +126,11 @@ proc desktop()
     points(210,112,white,best_hi,best)
     text(195,131,mist,"8 KB WORK RAM")
     box(35,160,174,10,ink)
-    text(41,161,ice,"< > MOVE   FIRE / BOTH OPEN")
+    if pointer
+      text(41,161,ice,"CLICK TO OPEN   RMB BACK")
+    else
+      text(41,161,ice,"< > MOVE   FIRE / BOTH OPEN")
+    end
   elseif task = 3
     panel(44,30,232,132,gold)
     text(58,40,gold,"SUNDIVER / FIELD GUIDE")
@@ -117,7 +140,11 @@ proc desktop()
     text(58,96,ice,"P             PAUSE")
     sprite(20,57,112,7)
     text(79,116,mint,"CATCH FOR FULL FLUX")
-    text(58,141,mist,"BOARD BUTTONS AUTO FIRE")
+    if pointer
+      text(58,141,mist,"HOLD LMB TO FLY AND FIRE")
+    else
+      text(58,141,mist,"BOARD BUTTONS AUTO FIRE")
+    end
   elseif task = 4
     panel(48,28,224,138,mint)
     text(61,38,mint,"WORD   VALUE        BITS")
@@ -131,6 +158,10 @@ proc desktop()
         span(154+(c*24),y+2,1+((peek(a)>>((3-c)<<2)) & 15),3,cyan+c)
       end
     end
-    text(61,153,mist,"< > PAGE     FIRE BACK")
+    if pointer
+      text(61,153,mist,"< > PAGE     CLICK TO GO BACK")
+    else
+      text(61,153,mist,"< > PAGE     FIRE BACK")
+    end
   end
 end

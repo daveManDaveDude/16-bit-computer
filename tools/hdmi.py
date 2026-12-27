@@ -148,8 +148,13 @@ def select_profile(board, request=None):
 
 
 def enable_game_audio(board):
-    """The physical build boots in DVI. Select normal game PCM and verify readback."""
-    select_profile(board,GAME_MODE)
+    """Verify the self-starting link. Older TV images need a mode command."""
+    if select_profile(board)[0]!=GAME_MODE:
+        select_profile(board,GAME_MODE)
+    else:
+        status=board.ports()
+        if not status["locked"] or status["errors"] or not status["hdmi_audio"]:
+            raise OSError(f"Unexpected startup link status {status}")
     print("HDMI game sound enabled (720p60, stereo 48 kHz). Press either button to launch.")
 
 
@@ -186,7 +191,7 @@ def check(board, request=None, seconds=0.22, silent=False):
 def main():
     from .board import connect
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--load",action="store_true",help="load sound-capable SRAM in video-only mode before testing")
+    parser.add_argument("--load",action="store_true",help="load the TV image into SRAM before testing")
     parser.add_argument("--mode",choices=PROFILES,help="try a profile for 45 seconds, then return to DVI")
     parser.add_argument("--keep",action="store_true",help="hold a profile until reconfigured or powered off")
     parser.add_argument("--demo",action="store_true",help="test with launch and two shots every 2.5 seconds")

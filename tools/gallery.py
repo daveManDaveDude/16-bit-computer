@@ -10,7 +10,7 @@ def gallery(publish=False):
     art = assets()
     target = ROOT/"docs"/"images" if publish else BUILD
     target.mkdir(exist_ok=True)
-    for name in ("scenes","apps"):
+    for name in ("scenes","apps","pointer"):
         scenes = json.loads((BUILD/(name+".json")).read_text(encoding="utf-8"))
         for key,(mode,commands) in scenes.items():
             pixels = render(art,commands,mode)

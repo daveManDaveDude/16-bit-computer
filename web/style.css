@@ -52,6 +52,7 @@ main{width:min(93.6vw,1580px);margin:auto;padding-bottom:22px}
 .playPane{display:flex;flex-direction:column;background:#15181d}
 #bezel{position:relative;background:#05070c;display:flex;align-items:center;justify-content:center;flex:1;isolation:isolate}
 #screen{display:block;width:100%;aspect-ratio:16/9;image-rendering:pixelated;outline:none;cursor:crosshair}
+#screen.beaconCursor:not(.probing){cursor:none}
 #bezel:fullscreen,#bezel.theater{background:black;height:100vh;width:100vw;border:0}
 #bezel.theater{position:fixed;inset:0;z-index:20}
 #bezel:fullscreen #screen,#bezel.theater #screen{width:min(100vw,177.7778vh);max-height:100vh}

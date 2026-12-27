@@ -92,12 +92,23 @@ KEYS bits 0–6 mean left, right, fire, Flux, pause, desk and physical-button
 mode. Two synchronized user buttons are debounced for 65,536 oscillator
 cycles. The host can OR in a key mask over ER1. INPUT carries a seven-bit
 character with a toggling strobe in bit 7 so repeated letters are distinct.
+
+Beacon 1.1 also accepts [USB serial reports](input.md#input-report-version-1).
+KEYS bit 7 is the left mouse button. Compute the one-based pixel number as
+`(KEYS >> 8) | (INPUT & 0xFF00)`. Zero is absent. Subtract one and take
+the remainder and quotient by 320 for X and Y. The two halves latch on
+the same swap. Mask INPUT to its low byte before checking a text event.
+OUT bit 8 suppresses game-only shortcuts and enables the 16-character FIFO.
+The serial receiver resets in disk mode so disk data remains independent.
+The serial link is implemented in [serial.v](../rtl/serial.v) and the
+pointer logic in [Glimmer firmware](../software/bios.gl).
+
 SFX values 1–8 denote blaster, shield, explosion, damage, wave, Nova,
-pickup and game over. The browser and the 19F8 HDMI sound build
+pickup and game over. The browser and the D863 HDMI sound build
 synthesize the same [eight voices](audio.md). FPGA status exposes the
 latest event and an eight-bit event count. The audio variant also reports
 a sample counter and a decay indicator for non-silent output.
-The A2E9 build keeps video-only signalling. The Windows controller
+The BDD7 build keeps video-only signalling. The Windows controller
 can play the latest SFX event through a chosen PC audio endpoint over USB.
 
 The 128-bit user scan returns a 0x4716 signature and seven little-endian
@@ -109,7 +120,13 @@ and [top.v](../rtl/top.v). The CPU stops in phase 2 with its next instruction
 ready. A frame step stops after a complete swap. The pixel clock continues
 refreshing the current page while execution is frozen.
 
-On 19F8, ADxx selects the link mode on the next vertical blank. AD8E
+Command 5004 returns the character queue depth, INPUT, KEYS, rejected
+count, accepted count, 4701 and 534C in low-to-high word order. The
+16-bit counters wrap. Overflow counts as a dropped character even if
+the report also supplied valid controls. Use `Board.inputs()` to decode it.
+
+On D863, [flash boot](startup.md) and SRAM configuration both start in
+mode 8E. ADxx selects the link mode on the next vertical blank. AD8E
 selects the tested game audio, AD4E auditions the voices for 45 seconds
 and AD00 restores video-only signalling. AE01 latches a digest of the last
 frame's horizontal blanking symbols and selects the mode byte. AE02–AE05
@@ -119,7 +136,7 @@ rolling sample count. See the [link monitor](../tools/hdmi.py).
 
 ## Workshop
 
-The A2E9 image supports cartridge replacement. Its extended 768-bit ER1
+The BDD7 image supports cartridge replacement. Its extended 768-bit ER1
 scan includes the original 128-bit response as
 its low words. The extra 640 bits carry a 32-word sector, message ID,
 rolling check, sector number, retirement count, status, ROM address width

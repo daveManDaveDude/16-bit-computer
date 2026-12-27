@@ -6,6 +6,7 @@ const burst = 8
 const pause = 16
 const menu = 32
 const board = 64
+const click = 128
 const ink = 1
 const deep = 2
 const navy = 3
@@ -22,6 +23,7 @@ const gold = 13
 const lilac = 14
 const lime = 15
 var pad, edge, released, oldpad, auto, frame, both, hold
+var pointer, moved, mx, my
 var random, best, best_hi
 
 proc boot()
@@ -35,7 +37,20 @@ proc boot()
 end
 
 proc sample()
+  var position
   pad = keys()
+  # One-based pixel number across the upper bytes of KEYS and INPUT.
+  # Zero means there is no mouse. A stationary pointer never steals focus.
+  position = (pad >> 8) | (input() & 65280)
+  pad = pad & 255
+  moved = pointer != position
+  pointer = position
+  if moved
+    if pointer
+      mx = (pointer-1) % 320
+      my = (pointer-1) / 320
+    end
+  end
   if pad & board
     auto = 1
   elseif pad & fire

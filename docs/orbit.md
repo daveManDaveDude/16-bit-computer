@@ -6,8 +6,10 @@ variables, parser and execution state reside in the same 8 KiB RAM as the
 suspended game. The initial listing contains a ship animation. Type RUN
 and press Enter, or tap both board buttons. Enter stops execution.
 
-On the physical board, use **FPGA Controller.cmd** on the PC to type.
-In the simulator, click the game screen to focus it. A paste into that
+On the physical board, use **Keyboard and Mouse.cmd** or **FPGA Controller.cmd**
+on the PC to type. With a pointer, click Run, Stop, Prev, Next, the
+input strip for Enter, or the Beacon footer. Try the [calculation](input.md#try-a-calculation).
+In the simulator, click the Orbit title bar to focus it. A paste into that
 screen feeds ASCII characters one at a time, one per frame. Include a final
 newline or press Enter to submit the last line.
 

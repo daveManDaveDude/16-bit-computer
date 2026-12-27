@@ -1,4 +1,4 @@
-"""Bundle the offline simulator and the two volatile bitstreams in a portable zip."""
+"""Bundle the offline simulator and both Tang startup options in a portable zip."""
 import argparse
 import hashlib
 import json
@@ -6,7 +6,7 @@ import posixpath
 import re
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 from .fpga import ROOT, BUILD
-from .tang import read_fs
+from .tang import parse_fs
 from .web import bundle, flight
 from genesis.art import assets
 from genesis.glimmer import compile_file
@@ -19,10 +19,10 @@ SOURCES = {
         blocks.gl code.gl disk.gl forge.gl runtime.gl scan.gl symbols.gl tree.gl""",
     "docs": """
         architecture.md audio.md forge.md glimmer.md journal.md lab.md orbit.md play.md
-        testing.md""",
+        input.md startup.md testing.md""",
     "docs/images": """
         beacon.png carrier.png game.png guide.png memory.png nova.png orbit.png
-        title.png""",
+        title.png pointer.png calculation.png""",
     "examples": """
         drift.gl flight.keys hello.gl sum.asm""",
     "genesis": """
@@ -37,21 +37,22 @@ SOURCES = {
         beacon.gl bios.gl boot.gl fleet.gl flight.gl orbit.gl sundiver.gl""",
     "tests": """
         __init__.py av_tb.v blank_tb.v columns.js controller_check.py core_tb.v desktop.js
-        effects.js effects_tb.v endurance.js endurance_tb.v forge.js forge_tb.v
+        desk_check.py desk_tb.v desk_system_tb.v effects.js effects_tb.v endurance.js endurance_tb.v forge.js forge_tb.v
         gameplay.js hdmi_receiver.hpp link_tb.v phase_check.vh rewind.js scanout.cpp scanout.js scanout.v switch_tb.v
-        simulator.js test_audio.py test_cells.py test_cli.py test_core.py test_forge.py
+        pointer.js simulator.js test_audio.py test_cells.py test_cli.py test_core.py test_desk.py test_flash.py test_forge.py
         test_glimmer.py test_hdmi.py test_links.py test_pad.py test_video.py test_workshop.py
         uart_tb.v video_tb.v workshop_tb.vh""",
     "tools": """
-        __init__.py board.py bootstrap.py build.py device_test.py disk.py endurance.py
+        __init__.py board.py bootstrap.py build.py desk.py device_test.py disk.py endurance.py flash.py
         forge_rtl.py fpga.py gallery.py hdmi.py native.js pack.py pad.py pad_audio.py prove.py
         replay.py scanout.py serve.py tang.py verify.py web.py workshop.py""",
     "web": """
-        app.js drive.js effects.js index.html logic.js machine.js panels.css probes.js
+        app.js drive.js effects.js index.html logic.js machine.js panels.css pointer.js probes.js
         raster.js rewind.js studio.css studio.js style.css timing.js""",
 }
 FILES = [
     ".gitattributes", ".gitignore", "README.md", "Play Sundiver.cmd", "Load FPGA.cmd",
+    "Back Up Flash.cmd", "Flash Startup.cmd", "Keyboard and Mouse.cmd", "Restore Startup.cmd",
     "Load HDMI Sound.cmd", "build/genesis-audio.fs", "build/board-audio.json",
     "Load Cartridge.cmd", "FPGA Controller.cmd", "build/Genesis.html", "build/genesis.fs",
     "build/forge.hex", "build/board.json", "build/config.vh", "build/program.hex",
@@ -77,15 +78,20 @@ def check_links(data):
                 raise ValueError(f"Missing local link in {name}: {url}")
 
 
-def check_board(variant):
+def board_image(variant):
     image=BUILD/("genesis"+variant+".fs")
     manifest=json.loads((BUILD/("board"+variant+".json")).read_text(encoding="ascii"))
     for path,sha in manifest["inputs"].items():
         if digest((ROOT/path).read_bytes())!=sha:
             raise ValueError(f"Rebuild the bitstream after changing {path}")
-    if digest(image.read_bytes())!=manifest["bitstream"]:
+    data=image.read_bytes()
+    if digest(data)!=manifest["bitstream"]:
         raise ValueError(f"{image.name} does not match build manifest")
-    return read_fs(image)[1]
+    return parse_fs(data)
+
+
+def check_board(variant):
+    return board_image(variant)[1]
 
 
 def package(output):
@@ -123,9 +129,18 @@ def package(output):
         "The title screen is silent. Sound starts when you launch.\r\n"
         "For video only and replaceable cartridges, run Load FPGA.cmd instead.\r\n"
         "Both loaders use volatile SRAM. Reload after power loss. They require\r\n"
-        "Windows, Python 3.11+ and the stock D2XX driver. Close FPGA Controller\r\n"
-        "before loading. With either build, FPGA Controller.cmd adds PC keys.\r\n"
-        "Leave PC sound off when using the TV speakers to avoid duplicate effects.\r\n\r\n"
+        "Windows, Python 3.11+ and the stock D2XX driver. Close the input windows\r\n"
+        "before programming. The original FPGA Controller.cmd is still available.\r\n\r\n"
+        "KEYBOARD AND MOUSE\r\n"
+        "Run Keyboard and Mouse.cmd with either image on the Tang. Use the same\r\n"
+        "USB cable. Press F11 before switching to the TV input. Esc or right click\r\n"
+        "opens Beacon. Click to select, use the wheel to page, or type into Orbit.\r\n"
+        "Switching away from the PC window pauses input. See docs/input.md.\r\n\r\n"
+        "OPTIONAL PERMANENT STARTUP\r\n"
+        "Read docs/startup.md first. Flash Startup.cmd replaces the existing boot\r\n"
+        f"image with TV {tv:04X} only if you type FLASH {tv:04X}. Keep USB power connected\r\n"
+        "until verification finishes. Save the backups folder outside this release.\r\n"
+        "Restore Startup.cmd needs startup.bin and its matching startup.json.\r\n\r\n"
         "Read docs/play.md and docs/orbit.md for controls and BASIC.\r\n"
         "Follow docs/lab.md to trace a pixel back to its Glimmer code.\r\n"
         "Open Studio to edit Glimmer and rebuild a cartridge. See docs/forge.md.\r\n"

@@ -20,7 +20,9 @@ every synthesis input against the manifest created by that build and compares
 the simulator ROM with the hardware initialization words. It recompiles
 the game, checks the artwork, demo and local document links, then reads
 back every compressed member. The ZIP includes the source tree and both
-TV-tested images with their build manifests. Use `python -m tools.gallery` to render captured
+images with their build manifests. D863 passed an HDMI 2 cold start with
+picture and effects. The new BDD7 Workshop route has build and simulation
+coverage. Use `python -m tools.gallery` to render captured
 frames from the recordings and `python -m tools.serve` for local development
 on 127.0.0.1 port 7616. The game needs no server when bundled.
 
@@ -41,6 +43,9 @@ on 127.0.0.1 port 7616. The game needs no server when bundled.
 | [Sound](../tests/test_audio.py) | Check 106,496 NAND voice updates, 35,000 mixed stereo samples and 72,000 audio packet characters. Decode three 720p game frames, including control intervals, 2,306 packets, clock continuity, start markers and 2,400 audio frames. Check ten blanking profiles and the 2,700-refresh timeout. |
 | [HDMI loader](../tests/test_hdmi.py) | Exercise the real command sequence against a simulated scan register, including an absent peripheral, a rejected mode, loss of lock and fallback. Match the physical silent-title signatures against the independent sender. |
 | [Link](../tests/test_links.py) | Decode all 65,536 ordered byte pairs, check control codes, running bias and NAND symbols against RTL. Exercise all UART bytes and framing faults. |
+| [Serial input](../tests/test_desk.py) | Encode all 57,600 positions, test SLIP, bad CRC, overflow, stale controls and typing. Drive a BASIC exercise through the UART RX pin on [the Verilog top](../tests/desk_system_tb.v). Compare every display object, sampled input, frame cost and result with Python. Replay the same input words in the JS ISA and NAND engines. |
+| [Pointer](../tests/pointer.js) | Check app selection, click position, paging, moving while typing, steering, suspension, resume, rewind and display list limits. |
+| [Startup flash](../tests/test_flash.py) | Simulate the cable and SPI flash. Exercise slow boot, mismatched identity, protection, failed backup, readback errors, unchanged sectors, preservation of adjacent data and restoration. No USB access. |
 | [Workbench](../tests/simulator.js) | Compare JS gate and instruction execution, RAM, stacks, live probes, delayed events and breakpoint handling. |
 | [Rewind](../tests/rewind.js) | Restore checkpoints across three engines and ring wrap. Trace every drawing word in a flight frame, same-value RAM writes and partial frames. Check branch, mute and halt behaviour. |
 | [Endurance](../tools/endurance.py) | Compare browser engines on every instruction, then both and RTL against the Python processor at every SHOW. |
@@ -133,8 +138,8 @@ last pixel of a frame. The receiver must reject both. The test checks the
 parallel pins of all four serializers including their reset inputs and the
 clock lane pattern. It cannot measure cable or TV behaviour.
 
-With `--audio` the test starts in video-only mode and sends the same AD8E
-command as the Windows launcher. A separate [audio receiver](../tests/hdmi_receiver.hpp)
+With `--audio` the test requires automatic mode 8E at startup and sends
+no selection command. A separate [audio receiver](../tests/hdmi_receiver.hpp)
 decodes guard bands, TERC4 symbols, packet headers and subpackets. It checks
 all BCH residues, channel flags, parity, clock stamps and InfoFrames. The
 expected stereo stream comes from the retired SFX commands, timed against
@@ -176,14 +181,14 @@ Dedicated FPGA resources such as the PLL and OSER10 are physical primitives.
 
 ## Physical tests
 
-On the A2E9 Workshop build, use `python -m tools.workshop --check` for
+On the BDD7 Workshop build, use `python -m tools.workshop --check` for
 a read-only extended scan.
 The two-pattern echo test also runs before cartridge replacement. On a
 loaded board, `python -m tools.workshop --bootstrap` rebuilds Forge and
 the game on the physical G16. Follow with `python -m tools.device_test`
 without --load to verify the actual output of that compilation.
 
-**These commands reset the game.** Close the FPGA Controller first. Use an
+**These commands reset the game.** Close both input windows first. Use an
 idle Tang Nano 20K and the normal Windows D2XX driver. The full verification
 build creates the two JSON traces. Then run the following command to load
 the matching SRAM image and perform all device checks.
@@ -192,8 +197,8 @@ the matching SRAM image and perform all device checks.
 python -m tools.device_test --load
 ```
 
-For the 19F8 fixed-cartridge build use `python -m tools.device_test --load-audio`
-instead. This enables the tested TV profile and checks the mixer output
+For the D863 fixed-cartridge build use `python -m tools.device_test --load-audio`
+instead. This verifies the TV profile and checks the mixer output
 and sample counter before replay. See [the audio guide](audio.md) for
 checks that leave the game running.
 
@@ -203,7 +208,7 @@ It checks all eight output handles, a retrigger, event-counter rollover,
 mute, re-enable and shutdown. It needs an available PC playback device.
 The ordinary test suite compares the PCM data without opening a device.
 
-The test first compares 1,000 individual retirements and each RAM write
+The device test first compares 1,000 individual retirements and each RAM write
 against the Python CPU. It then drives the desktop and game traces over
 the Gowin user scan register. Each frame checks PC, registers, stack
 pointers, next instruction, retirement counts, input, object count, error
@@ -219,3 +224,26 @@ recordings on a loaded board at the title. Each scripted replay resets back
 to the title in a finally block. USB and on-board buttons are combined, so
 avoid pressing the buttons during a recording. The [engineering journal](journal.md)
 records physical results and failures seen during development.
+
+## Input and startup checks
+
+Run `python -m tests.desk_check` on Windows for a hidden Tk window with
+simulated events and a memory sink. It exercises key and mouse bindings,
+Num Lock, the full screen toggle, release on focus loss and shutdown.
+Use `python -m tools.desk --check` to send a neutral report to the
+connected board. The [input walkthrough](input.md#try-a-calculation)
+tests the application on the actual TV.
+
+The UART test also writes `build/desk-uart.frames` for the NAND
+comparison. To replay this release's 53 serial frames with every CPU
+wire checked after propagation, run
+`node tests/endurance.js desk-uart 53 1183774 0 53` after the suite.
+The UART decoder itself is exercised in RTL. The NAND replay starts
+with the KEYS and INPUT words observed at each swap.
+
+Run `python -m tools.flash` to check the packaged images offline.
+With a matching backup, `python -m tests.test_flash path/to/startup.bin`
+uses its bytes and the verified TV image in a simulated install and restore.
+It never opens USB. The [startup instructions](startup.md) describe the
+separate opt-in hardware procedure. The hardware trial installed D863
+and read back all 8 MiB. The restore was tested in simulation only.

@@ -10,6 +10,18 @@ proc main()
   choice = 0
   while 1
     sample()
+    if (task < 2) & ((pad & click) != 0)
+      if (task = 0) & (my >= 159)
+        if edge & click
+          edge = edge | menu
+        end
+      else
+        pad = pad | fire
+        if edge & click
+          edge = edge | fire
+        end
+      end
+    end
     if edge & menu
       nav = 0
       wait_up = 1
@@ -43,6 +55,11 @@ proc main()
       console()
     else
       desktop()
+    end
+    if pointer
+      if task != 1
+        sprite(39,mx,my,0)
+      end
     end
     show()
   end

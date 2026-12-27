@@ -1,0 +1,126 @@
+# Use the PC keyboard and mouse on the TV
+
+**Keep your keyboard and mouse connected to the PC.** The same USB data
+cable that powers and programs the Tang carries both controls. Windows
+already handles your wired or wireless devices. The Tang renders its own
+mouse pointer, menus and application windows on HDMI.
+
+1. Start the Tang with **D863** or **BDD7**. If you installed the [TV
+   startup image](startup.md), just power it on.
+2. On Windows, close FPGA Controller and any serial terminal. Double-click
+   **Keyboard and Mouse.cmd**. The bridge uses Python 3.11+ with Tk and
+   the stock D2XX driver. No extra Python packages are needed.
+3. Click inside the pad if it says **Input paused**. When one TV serves as
+   both displays, press **F11** to fill the PC screen before switching
+   the TV to the Tang's input. Leave the pad focused.
+4. Look at the TV. Right-click or press **Esc** to open Beacon. Move over
+   **Orbit BASIC** and left-click. Type `RUN` and press **Enter**. Enter
+   stops the example. Right-click to return to Beacon.
+5. To return control to the PC, switch to another window or close the
+   bridge. **F11** leaves full screen. Close the bridge before programming.
+
+| Where | Mouse | Keyboard |
+| --- | --- | --- |
+| Title | Click the bottom Beacon strip for the desk. Click above it to launch. | Esc for Beacon, Space to launch |
+| Beacon | Point and click an app. Wheel changes selection. | Arrows to select, Space to open |
+| Sundiver | Hold left to steer toward the pointer and fire. Click the wheel for Nova. | Left and Right or A and D, Space or Z to fire, X for Nova, P to pause |
+| RAM monitor | Click either side or turn the wheel to page. Click the footer to exit. | Left and Right change the address by eight words, Esc returns |
+| Orbit BASIC | Click Run, Stop, Prev, Next or the input strip. The wheel pages the listing. | Type a line, Enter submits, Backspace corrects, Esc returns |
+
+Moving the pointer highlights an app. Leaving it parked lets the keyboard
+change the selection. The two physical buttons still work. The browser
+simulator supports the same pointer controls directly on its picture.
+The **Probe a pixel** tool takes priority while selecting a pixel.
+
+![Beacon with Orbit BASIC selected](images/pointer.png)
+
+## Try a calculation
+
+In a fresh Orbit session, type each line and press Enter. `NEW` clears
+the current BASIC listing. Click **Run** and look for **02026**.
+
+```basic
+NEW
+10 LET A=1000
+20 PRINT A*2+26
+30 END
+```
+
+![The G16 displaying the result 02026](images/calculation.png)
+
+The same test works over the real UART and in the simulator. Read the
+[Orbit manual](orbit.md) for drawing and [play guide](play.md) for
+the two-button controls.
+
+## What the PC sends
+
+The [onboard debugger](https://wiki.sipeed.com/hardware/en/tang/tang-nano-20k/nano-20k.html)
+has two channels. The [Windows bridge](../tools/desk.py) checks the
+Genesis signature on JTAG A and confirms a neutral report has reached
+the FPGA over UART B. It releases A after that handshake. All normal
+input travels one way over B at **115200 baud, 8 data bits, no parity,
+one stop bit, no flow control**. The PC sends no video.
+
+Only events in the focused window are forwarded. There are no global
+hooks. Ctrl and Alt shortcuts stay on the PC. The bridge sends a neutral
+report and drops pending local text when focus leaves. A 300 ms watchdog
+releases held controls if reports stop. For connection problems, close
+both controller windows, confirm USB data is available and run
+`python -m tools.desk --check` for a neutral handshake. A receiver from
+an older release will fail that check.
+
+### Input report version 1
+
+The [receiver](../rtl/serial.v) reuses the original UART. The envelope
+uses [SLIP byte escaping](https://www.rfc-editor.org/rfc/rfc1055.html).
+The seven-byte payload is specific to Beacon. Numbers below are hex.
+
+| Offset | Field |
+| --- | --- |
+| 0 | `47` report type |
+| 1 | Common controls. `01` left, `02` right, `04` fire, `08` Nova, `10` pause, `20` Beacon, `80` left click. Keep `40` clear. |
+| 2 | Game controls. Bits 0–5 follow the common mask, ignored while Orbit requests text. |
+| 3 | One character event, `00` for none, `08` Backspace, `0D` Enter or `20`–`5F` for printable characters. Uppercase letters before sending. |
+| 4–5 | Little-endian `1 + y × 320 + x`. Coordinates run from (0,0) to (319,179). Zero means no pointer. A left click needs a position. |
+| 6 | CRC-8 of bytes 0–5. Polynomial `07`, initial value zero, MSB first, no reflection or final XOR. |
+
+Escape `C0` as `DB DC` and `DB` as `DB DD`, including the CRC. Put
+`C0` at each end. The following complete reports release everything,
+press the left button at (160,90), and type A respectively.
+
+```text
+C0 47 00 00 00 00 00 A9 C0
+C0 47 80 00 00 21 71 D5 C0
+C0 47 00 00 41 00 00 44 C0
+```
+
+Send a complete state on changes and refresh held state about every
+70 ms. Clear the character field on repeats unless another character
+is intended. The sender holds short taps for at least 24 ms and emits
+wheel detents as separated left or right pulses. The FPGA keeps up to
+16 characters and delivers one per display swap while OUT bit 8 is set.
+A full queue drops the incoming character and counts the overflow.
+The packet checksum detects transmission errors. Use a trusted local sender.
+
+The G16 sees the low position byte in KEYS bits 8–15 and the high byte in
+INPUT bits 8–15, sampled on the same swap. INPUT bit 7 toggles with each
+character. Firmware masks off the position when decoding text. Read the
+[port reference](architecture.md#input-and-debug-port) to inspect this.
+
+## With the PC off
+
+The installed TV image already plays from its buttons. A standalone
+wireless keyboard and mouse still need a host. The next experiment is a
+small Bluetooth-capable Linux board with a USB host port. Pair the two
+devices there, use its existing [input subsystem](https://www.kernel.org/doc/html/latest/input/input.html)
+and translate key, motion, button and wheel [events](https://www.kernel.org/doc/html/latest/input/event-codes.html)
+into the reports above. Accumulate relative motion into a bounded 320 × 180
+position. Confirm that the host can power the Tang and drive UART B before
+choosing that hardware. This route keeps the current FPGA image and USB
+cable and needs no video capture.
+
+A microcontroller with a tested Bluetooth HID **host** stack for both
+peripherals is another option. That route would need a separately assigned
+3.3 V receive pin and a new hardware build. The current RX pin is driven
+by the onboard debugger. Do not connect a second transmitter to it.
+Neither standalone path has been hardware-tested.

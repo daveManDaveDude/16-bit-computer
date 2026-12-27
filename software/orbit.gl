@@ -28,7 +28,7 @@ proc enter_basic()
     seedline(50,"IF X<88 THEN 20")
     seedline(60,"GOTO 10")
   end
-  keycode = input()
+  keycode = input() & 255
   cursor = 0
   edit[0] = 0
   ip = 0
@@ -316,11 +316,27 @@ end
 proc terminal()
   var ch, raw
   navigate()
-  raw = input()
+  raw = input() & 255
   ch = 0
   if raw != keycode
     keycode = raw
     ch = raw & 127
+  end
+  if edge & click
+    if my >= 156
+      task = 2
+      return
+    elseif (my >= 133) & (my < 152)
+      ch = 13
+    elseif (my >= 111) & (my < 128)
+      if ip | (mx < 72)
+        edge = fire
+      elseif mx < 123
+        edge = left
+      else
+        edge = right
+      end
+    end
   end
   if ip
     if (ch = 13) | ((edge & fire) != 0)
@@ -394,7 +410,11 @@ proc console()
   if ip
     text(245,5,gold,"RUN")
     num(274,5,gold,current_line,2)
-    text(14,116,ice,"ENTER / BOTH TO STOP")
+    if pointer
+      text(14,116,ice,"STOP")
+    else
+      text(14,116,ice,"ENTER / BOTH TO STOP")
+    end
   else
     if fault
       text(226,5,salmon,"ERROR")
@@ -402,7 +422,11 @@ proc console()
     else
       text(249,5,mint,"READY")
     end
-    text(14,116,ice,"RUN  LIST  NEW  < > PAGE")
+    if pointer
+      text(14,116,ice,"RUN        < PREV  NEXT >")
+    else
+      text(14,116,ice,"RUN  LIST  NEW  < > PAGE")
+    end
   end
   box(7,133,306,18,ink)
   sprite(94,15,139,mint)
@@ -410,5 +434,10 @@ proc console()
   if (frame & 32) = 0
     span(28+cursor*6,146,5,1,mint)
   end
-  text(12,161,ice,"ESC DESK    BOTH RUN")
+  if pointer
+    text(268,139,mint,"ENTER")
+    text(12,161,ice,"< BEACON")
+  else
+    text(12,161,ice,"ESC DESK    BOTH RUN")
+  end
 end

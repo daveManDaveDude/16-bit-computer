@@ -190,6 +190,13 @@ proc steer()
   if pad & right
     v = v + 2
   end
+  if pad & click
+    if mx < pilot-1
+      v = -2
+    elseif mx > pilot+1
+      v = 2
+    end
+  end
   pilot = pilot + v
   if pilot < 13
     pilot = 13

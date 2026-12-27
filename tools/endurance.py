@@ -16,6 +16,18 @@ FORMAT = struct.Struct(">4718H")
 HEADER = 16
 
 
+def state_vector(cpu, steps, upcoming):
+    """Common frame boundary for game, keyboard and serial pointer replays."""
+    header = [cpu.ticks,cpu.keys,cpu.input,upcoming,cpu.pc,cpu.a,cpu.x,cpu.sp,
+              cpu.rp,cpu.sound,cpu.output,len(cpu.front),steps&65535,steps>>16,
+              cpu.rom[cpu.pc],len(cpu.audio)]
+    if len(header) != HEADER:
+        raise AssertionError("Vector header changed")
+    values = (header + cpu.ram + cpu.stack + cpu.returns +
+              cpu.front + [0]*(510-len(cpu.front)) + cpu.audio + [0]*(32-len(cpu.audio)))
+    return FORMAT.pack(*values)
+
+
 def vectors(name, limit):
     cartridge = json.loads((BUILD / "game.json").read_text(encoding="utf-8"))
     cpu = Machine(cartridge["rom"])
@@ -38,14 +50,7 @@ def vectors(name, limit):
                     row["video"][k] for k in ("commands", "count", "cost")):
                 raise ValueError(f"{name} {i+1} display list differs from the recorded input fixture")
             upcoming = trace[i+1]["k"] if i+1<len(trace) else 0
-            header = [cpu.ticks,row["k"],cpu.input,upcoming,cpu.pc,cpu.a,cpu.x,cpu.sp,
-                      cpu.rp,cpu.sound,cpu.output,len(cpu.front),steps&65535,steps>>16,
-                      cpu.rom[cpu.pc],len(cpu.audio)]
-            if len(header) != HEADER:
-                raise AssertionError("Vector header changed")
-            values = (header + cpu.ram + cpu.stack + cpu.returns +
-                      cpu.front + [0]*(510-len(cpu.front)) + cpu.audio + [0]*(32-len(cpu.audio)))
-            f.write(FORMAT.pack(*values))
+            f.write(state_vector(cpu, steps, upcoming))
     print(f"Python G16: {name}, {len(trace):,} frames, {cpu.steps:,} instructions", flush=True)
     return len(trace), cpu.steps
 

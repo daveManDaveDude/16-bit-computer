@@ -1,19 +1,17 @@
 # Sundiver sound
 
-**Run Load HDMI Sound.cmd to play Sundiver through the TV.** The current
-package includes the 19F8 image for the Tang Nano 20K. It boots with
-video only. The loader selects 720p60 with stereo 48 kHz PCM on the
-next vertical blank and verifies the mode over USB. Tap either button
-to launch. The title screen is quiet. The controller window can stay
-closed. The owner confirmed game effects, a continuous picture and no
-remaining whole-picture movement on HDMI 2 in this mode.
+**Use D863 to play Sundiver through the TV.** The Tang Nano 20K starts
+directly in mode 8E, with 720p60 video and stereo 48 kHz PCM. Tap either
+button to launch. The title screen is quiet. Once [installed](startup.md)
+the TV image needs only power and HDMI for button play. A cold start on
+the test board confirmed a steady picture and game effects on HDMI 2.
 
-Use **Load FPGA.cmd** for the video-only A2E9 image and [Workshop](forge.md).
-Both configurations use the same Glimmer program. 19F8 keeps the 128-bit
-debug port and uses a fixed cartridge. A2E9 also has the 768-bit cartridge
-interface and disk cache. The Windows loaders write temporary SRAM and
-leave flash untouched. Run your chosen loader again after a power cycle.
-Replace older ZIPs that contained the experimental 9C7E or 0D2E images.
+Use **Load HDMI Sound.cmd** for a temporary TV session or **Load FPGA.cmd**
+for the video-only BDD7 image and [Workshop](forge.md). Both use the
+same Glimmer program and [USB serial controls](input.md). D863 keeps the
+128-bit debug port and uses a fixed cartridge. BDD7 also has the 768-bit
+cartridge interface and disk cache. Both loaders write temporary SRAM.
+A power cycle returns to the installed startup image.
 
 In the browser, click the speaker or press **M** before launching. Effects
 are initially muted. Retriggering the same effect restarts that voice.
@@ -23,7 +21,7 @@ No music or recorded samples are required.
 
 ## PC sound while playing on the Tang
 
-The optional PC output is useful with A2E9. Leave it muted when using TV
+The optional PC output is useful with BDD7. Leave it muted when using TV
 sound to avoid duplicate effects. Run **FPGA Controller.cmd** with the
 board already showing the game. Use
 the output menu to choose speakers or headphones connected to the PC.
@@ -156,22 +154,22 @@ instruction and the browser's voice waveforms.
 
 ## Switching and checking the live board
 
-Close FPGA Controller before using these commands. **The first command
+Close the input windows before using these commands. **The first command
 replaces SRAM and resets the game.** The remaining commands work on a
-running 19F8 without changing the cartridge, controls or game position.
+running D863 without changing the cartridge, controls or game position.
 
 | Command | Action |
 | --- | --- |
-| `python -m tools.board --load-audio` | Load 19F8 and enable normal game audio. This is what the Windows launcher runs. |
+| `python -m tools.board --load-audio` | Load D863 and check normal game audio. This is what the Windows launcher runs. |
 | `python -m tools.board` | Read CPU, video and ports. Look for `hdmi_audio`, `samples` and `level`. |
 | `python -m tools.hdmi --silent` | Compare the six repeating blanking signatures on a silent title screen. |
 | `python -m tools.hdmi --mode compact --demo` | Play a launch and two shots every 2.5 seconds for 45 seconds. The board then returns to video only. |
 | `python -m tools.hdmi --mode compact --keep` | Restore normal game audio with no timer or test effects. |
 | `python -m tools.hdmi --mode dvi` | Switch to video only until another request. |
 
-Loading the bare .fs with a different programmer leaves 19F8 in video-only
-mode. Use the Windows loader with D2XX or send AD8E over the [G16 debug
-port](architecture.md#input-and-debug-port) to enable sound.
+A bare D863 starts with sound. The Windows loader can still enable sound
+on the older 19F8 build by sending AD8E through the [G16 debug
+port](architecture.md#input-and-debug-port).
 
 The monitor folds 277,500 groups of horizontal blanking symbols per
 refresh into one 32-bit value. In silence the 192-sample status cycle and

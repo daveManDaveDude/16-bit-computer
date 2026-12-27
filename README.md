@@ -12,6 +12,8 @@ fire, steer with the **arrow keys** and press **X** when the Flux meter is full.
 Beacon OS. The simulator runs offline in a desktop browser. Try **Watch
 flight** on a fresh title screen to see the first carrier battle. Press a
 game key at any point to take over.
+You can also right-click the picture for Beacon, click an app, or hold
+the left button to steer and shoot.
 
 The ZIP contains the full source, artwork generators, manuals and tests
 alongside the ready-to-play simulator and both FPGA images. Start with
@@ -19,21 +21,31 @@ alongside the ready-to-play simulator and both FPGA images. Start with
 
 ## Play on the Tang Nano 20K
 
-Connect USB and HDMI. Extract the current ZIP and run **Load HDMI Sound.cmd**
-on Windows with Python 3.11+ and the stock D2XX driver. The title is quiet.
+Connect USB and HDMI. If the game is installed, just turn the board on.
+For a first try, extract the ZIP and run **Load HDMI Sound.cmd** on
+Windows with Python 3.11+ and the stock D2XX driver. The title is quiet.
 Tap either user button to launch. Steer with the buttons while the ship
 fires automatically. Tap both for Nova. Hold both about one second to
 pause or two and a half seconds for Beacon.
 
 | Windows launcher | FPGA image | What you can do |
 | --- | --- | --- |
-| **Load HDMI Sound.cmd** | 19F8 | Play the built-in game at 720p60 with [48 kHz stereo effects](docs/audio.md) through the TV. |
-| **Load FPGA.cmd** | A2E9 | Use video-only output, compile Glimmer on the board and swap cartridges. |
+| **Load HDMI Sound.cmd** | D863 | Try the game in SRAM at 720p60 with [48 kHz stereo effects](docs/audio.md) through the TV. |
+| **Load FPGA.cmd** | BDD7 | Try Workshop in SRAM, with video-only output, a compiler and replaceable cartridges. |
+| **Flash Startup.cmd** | D863 | [Install the TV image](docs/startup.md) to start automatically at power-up. |
+| **Keyboard and Mouse.cmd** | Either | [Control Beacon](docs/input.md) over the existing USB cable. |
 
-Both run the same Sundiver and Beacon ROM. The TV build dedicates the board
-to its built-in cartridge. Both use volatile SRAM. Reload after power loss.
-**FPGA Controller.cmd** adds PC keys and debugging to either build. Leave PC
-sound muted when listening through HDMI. Close the controller before loading.
+Both images run the same Sundiver and Beacon 1.1 ROM. Only the explicit
+flash or restore commands replace the startup image. They take a verified
+local backup first. **Keep USB power connected until verification finishes.**
+You can try either temporary build and cycle power to return to the
+installed one. The TV build keeps a fixed cartridge.
+
+To use the PC controls, keep **Keyboard and Mouse.cmd** focused and look
+at the TV. Press **F11** before changing inputs if you share one screen.
+Right-click or press **Esc** for Beacon, then click **Orbit BASIC** to type.
+The separate **FPGA Controller.cmd** provides debugging and optional PC
+sound. Close the input windows before programming.
 
 **The Tang can compile its own compiler.** Run **Load FPGA.cmd** for the
 Workshop hardware and drop a Glimmer file such as **examples/drift.gl** onto
@@ -54,7 +66,7 @@ and on the FPGA. All graphics come from a software-generated display list.
 | --- | --- |
 | ![Nova active](docs/images/nova.png) | ![Fight against a carrier](docs/images/carrier.png) |
 | **Beacon OS** | **[Orbit BASIC](docs/orbit.md)** |
-| ![Graphical desktop](docs/images/beacon.png) | ![G16 running an interpreted program](docs/images/orbit.png) |
+| ![Graphical desktop with a mouse pointer](docs/images/pointer.png) | ![G16 running an interpreted program](docs/images/orbit.png) |
 
 ## Take it apart
 
@@ -119,8 +131,10 @@ Add `--audio` to that receiver test to compare HDMI packets and every
 stereo sample against the game commands and browser sound generator.
 The verification build leaves the board untouched. To configure volatile SRAM
 on Windows run `python -m tools.board --load-audio` for TV play or
-`python -m tools.board --load` for Workshop. For the controller use
-`python -m tools.pad`. See [testing](docs/testing.md) for physical replays
+`python -m tools.board --load` for Workshop. Run `python -m tools.desk`
+for serial controls, `python -m tools.pad` for debugging or
+`python -m tools.flash` for an offline preview of the startup choices.
+See [testing](docs/testing.md) for physical replays
 and the scope of the equivalence checks.
 
 With Node.js installed, `python -m tools.bootstrap examples/drift.gl` builds
@@ -128,7 +142,7 @@ Glimmer with itself, then builds Sundiver, Beacon and the example from the
 new compiler. Run `python -m tools.forge_rtl --full` for an independent
 bootstrap with the Verilog CPU and a testbench disk.
 
-On a loaded, idle Tang, `python -m tools.workshop --bootstrap` runs those
+On an idle Tang running Workshop, `python -m tools.workshop --bootstrap` runs those
 two compiler generations and the game build on the physical processor,
 compares all three outputs and starts the newly compiled game. This
 replaces the current cartridge and resets the game.

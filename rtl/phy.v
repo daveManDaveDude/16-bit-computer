@@ -26,7 +26,8 @@ module video_link(input clk, input fast_clk, input reset, input [23:0] rgb,
     wire [3:0] serial;
     assign symbols[39:30] = 10'b1111100000;
 `ifdef GENESIS_AUDIO
-    av_link link(clk,reset,col,row,rgb,de,hs,vs,osc,clear,fire,data,strobe,control,symbols[29:0],meter);
+    // A flash boot has no PC to issue AD8E. Start in the same held mode.
+    av_link #(.START_MODE(8'h8e)) link(clk,reset,col,row,rgb,de,hs,vs,osc,clear,fire,data,strobe,control,symbols[29:0],meter);
 `else
     tmds blue(clk, rgb[7:0], de, {vs,hs}, symbols[9:0]);
     tmds green(clk, rgb[15:8], de, 2'b00, symbols[19:10]);

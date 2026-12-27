@@ -62,6 +62,7 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
     reg [23:0] ttl=0;
     reg [1:0] run_mode=0;
     reg [1:0] view=0;
+    reg view_input=0;
     wire running = run_mode != 1;
     wire loading, upload, send, disk_mode, waiting;
 `ifdef GENESIS_AUDIO
@@ -80,13 +81,17 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
     wire [7:0] received;
     wire valid,busy;
     uart keyboard(osc,rx,tx,received,valid,ticks[7:0],swap,busy);
+    wire [15:0] serial_keys, reports, dropped;
+    wire [7:0] point_hi;
+    wire [6:0] code;
+    wire character;
+    wire [4:0] queued;
+    desk_input input_port(osc,boot || loading || disk_mode,valid,received,port_out[8],swap,
+                          serial_keys,point_hi,character,code,reports,dropped,queued);
     always @(posedge osc) begin
         if (ttl != 0) ttl <= ttl - 1'b1;
         else external_keys <= 0;
-        if (valid && received[7:6]==2'b10) begin
-            external_keys <= {2'b0,received[5:0]};
-            ttl <= 24'd8100000;
-        end
+        if (character) ascii <= {~ascii[7],code};
         if ((run_mode == 2 && retire) || (run_mode == 3 && swap)) run_mode <= 1;
         if (event_ready) begin
             case (op)
@@ -96,6 +101,7 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
                 4: begin inspect <= command[11:0]; view <= 2; end
                 5: view <= command[1:0];
             endcase
+            if(op==4 || op==5) view_input <= command==16'h5004;
         end
         if (loading) run_mode <= 0;
         if (boot || loading) begin
@@ -104,7 +110,7 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
             ttl <= 0;
         end
     end
-    wire [15:0] controls = {8'd0,external_keys | {1'b0, |buttons,4'd0,buttons}};
+    wire [15:0] controls = serial_keys | {8'd0,external_keys | {1'b0, |buttons,4'd0,buttons}};
     wire [13:0] upload_addr;
     wire [15:0] upload_data, readback, disk_input;
 `ifdef GENESIS_AUDIO
@@ -121,7 +127,7 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
         retire,send,ir,a,halted,disk_mode,waiting,disk_input);
 `endif
     computer system_bus(osc,boot || loading,running && !waiting,controls,
-        disk_mode ? disk_input : {8'd0,ascii},
+        disk_mode ? disk_input : {point_hi,ascii},
         page,request,list_write,list_addr,list_data,objects,style,inspect,inspected,
         pc,a,x,ir,sp,rp,phase,halted,retire,present,swap,audio_write,sound,ticks,keys,
         frame_hash,frame_cost,port_out,excess,clearing,
@@ -145,7 +151,9 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
             if (audio_write) audio_event <= audio_event + 1'b1;
         end
         delay <= {delay[2:0],event_ready};
-        if (delay[3]) case (view)
+        if (delay[3] && view_input)
+            snapshot <= {16'h534c,16'h4701,reports,dropped,keys,point_hi,ascii,11'd0,queued};
+        else if (delay[3]) case (view)
             0: snapshot <= {ticks,flags,executed,ir,x,a,2'b0,pc};
             1: snapshot <= {ticks,frame_cost,frame_hash,d2,f2,objects,keys[7:0],flags};
             2: snapshot <= {ticks,flags,keys,port_out,sound,4'b0,inspect,inspected};

@@ -1,4 +1,4 @@
-"""Tang Nano 20K Windows transport. No driver swap and no flash operations.
+"""Tang Nano 20K Windows transport. Boot flash commands live in tools.flash.
 
 MPSSE wire format: FTDI AN_108. TAP sequence: Gowin TN653 / UG290.
 With other drivers use openFPGALoader -b tangnano20k -m build/genesis.fs.
@@ -15,8 +15,12 @@ CHIP = 0x0000081B
 
 
 def read_fs(path):
+    return parse_fs(path.read_bytes())
+
+
+def parse_fs(data):
     """Read the uncompressed, bit-serial Apicula output for this part only."""
-    lines = path.read_text("ascii").splitlines()
+    lines = data.decode("ascii").splitlines()
     checksum = next((int(s.split()[-1], 16) for s in lines if s.startswith("//CheckSum:")), None)
     rows = [s.strip() for s in lines if s.strip() and not s.startswith("//")]
     if (checksum is None or len(rows) < 1358 or any(len(s) % 8 or not re.fullmatch("[01]+", s)
@@ -63,6 +67,7 @@ class Link:
         self.dll = c.WinDLL(str(Path(os.environ["SystemRoot"]) / "System32" / "ftd2xx.dll"))
         self.handle = c.c_void_p()
         name = debugger(self.dll, channel, serial)
+        self.serial = name[:-1].decode("ascii")
         checked(self.dll.FT_OpenEx(name, 1, c.byref(self.handle)))
         try:
             self.call("SetTimeouts", 1000, 5000)
@@ -127,14 +132,17 @@ class Tap:
         return self.exchange(0xffffffff, 4)
 
     def exchange(self, value, size):
+        return int.from_bytes(self.shift(value.to_bytes(size, "little")), "little")
+
+    def shift(self, data, enter=b"\x4b\x02\x01"):
         # Shift n-1 bytes, 7 bits, then the last bit with TMS, flushing USB.
-        data = value.to_bytes(size, "little")
-        self.link.write(bytes.fromhex("4b 02 01 39") + struct.pack("<H", size-2)
-                        + data[:-1] + bytes([0x3b, 6, data[-1], 0x6b, 0, 1 | (data[-1] & 128),
-                                             0x4b, 1, 1, 0x87]))
+        size=len(data)
+        body=bytes([0x39])+struct.pack("<H",size-2)+data[:-1] if size>1 else b""
+        self.link.write(enter+body+bytes([0x3b, 6, data[-1], 0x6b, 0, 1 | (data[-1] & 128),
+                                         0x4b, 1, 1, 0x87]))
         raw = self.link.read(size + 1)
         high = (raw[-2] >> 1) | (raw[-1] & 128)
-        return int.from_bytes(raw[:-2] + bytes([high]), "little")
+        return raw[:-2] + bytes([high])
 
     def user(self, command, size):
         """Gowin ER1 registers both ends. Reserve the top bit as wire padding."""
@@ -191,19 +199,18 @@ class Tap:
         last = payload[-1]
         self.link.write(bytes([0x1b, 6, last, 0x4b, 2, 3 | (last & 128)]))
 
-    def wait_status(self, mask, desired):
-        until = time.monotonic() + 1
-        while time.monotonic() < until:
+    def wait_status(self, mask, desired, *, timeout=1, interval=0):
+        until = time.monotonic() + timeout
+        while True:
             status = self.register(0x41)
             if status & mask == desired:
                 return
-        raise OSError(f"Configuration timeout, status {status:08x}, want {mask:x}={desired:x}")
+            if time.monotonic() >= until:
+                raise OSError(f"Configuration timeout, status {status:08x}, want {mask:x}={desired:x}")
+            if interval:
+                time.sleep(interval)
 
-    def load(self, path):
-        payload, checksum = read_fs(path)
-        self.probe()
-        print(f"Writing {path.name} to volatile SRAM ({len(payload)} bytes, {checksum:04x})",
-              flush=True)
+    def clear_sram(self):
         self.instruction(0x15)  # enter configuration
         self.wait_status(0x80, 0x80)
         self.instruction(0x05)  # erase *SRAM*
@@ -213,6 +220,12 @@ class Tap:
             self.instruction(ir)
         self.wait_status(0x80, 0)
 
+    def load(self, path):
+        payload, checksum = read_fs(path)
+        self.probe()
+        print(f"Writing {path.name} to volatile SRAM ({len(payload)} bytes, {checksum:04x})",
+              flush=True)
+        self.clear_sram()
         for ir in (0x15, 0x12, 0x17):  # enable, initialise address, shift bitstream
             self.instruction(ir)
         self.data(payload)
