@@ -51,7 +51,7 @@ def build(name, seed=2):
     if name == "bars":
         files.append("bars")
     else:
-        files += ["cpu", "display", "system", "top"]
+        files += ["cpu", "display", "system", "workshop", "top"]
     sources = " ".join("rtl/" + f + ".v" for f in files)
     inputs = sources.split()+["rtl/timing.sdc","rtl/tang.cst"]
     if name!="bars":

@@ -102,12 +102,18 @@ def window(board):
         desc = label(b,name,9,muted)
         desc.configure(anchor="center")
         desc.pack()
+        code = ("Left", "Right", "Return", "x", "p", "Escape")[i]
+        for target in (b, head, desc):
+            target.configure(cursor="hand2")
+            target.bind("<ButtonPress-1>",lambda event, k=code: pad.press(k,k))
+            target.bind("<ButtonRelease-1>",lambda event, k=code: pad.release(k))
         keys.append((b,head,desc))
     metrics = label(body,"",10,mint,mono=True)
     metrics.pack(fill="x",pady=(18,5))
     detail = label(body,"",10,muted,mono=True)
     detail.pack(fill="x")
-    label(body,"F5  Freeze / run      F8  Frame      F10  Step      Alt+F4  Close",9,muted).pack(anchor="w",pady=(15,0))
+    actions = tk.Frame(body,bg=body.cget("bg"))
+    actions.pack(fill="x",pady=(16,0))
     frozen = False
     alive = True
     last_read = 0
@@ -124,26 +130,46 @@ def window(board):
                 board.control(0)
         root.destroy()
 
-    def press(e):
-        nonlocal frozen
-        k = e.keysym
-        if k=="F5":
-            frozen = not frozen
-            board.control(1 if frozen else 0)
-        elif k in ("F8","F10"):
-            if not frozen:
-                board.control(1)
-                board.wait_hold()
-                frozen = True
-            if k=="F10":
-                if board.cpu()["ir"]==2:
+    def debug(k):
+        nonlocal frozen, last_read
+        root.focus_set()
+        try:
+            if k=="F5":
+                frozen = not frozen
+                board.control(1 if frozen else 0)
+            else:
+                if not frozen:
+                    board.control(1)
+                    frozen = True
+                    board.wait_hold()
+                if k=="F8" or board.cpu()["ir"]==2:
                     board.frame(max(0,pad.last))
                 else:
                     board.step()
-            else:
-                board.frame(max(0,pad.last))
-        else:
-            pad.press(k,e.char)
+            freeze.configure(text="F5   Run" if frozen else "F5   Freeze")
+            last_read = 0
+        except (OSError,TimeoutError) as exc:
+            messagebox.showerror("Genesis USB link",str(exc),parent=root)
+            close()
+
+    def button(text, code):
+        control=tk.Button(actions,text=text,takefocus=False,command=lambda: debug(code),
+                          width=12,pady=4,font=("Segoe UI",10,"bold"),relief="flat",borderwidth=0,
+                          bg="#252d38",fg=paper,activebackground="#345249",activeforeground=mint,
+                          cursor="hand2")
+        control.pack(side="left",padx=(0,8))
+        return control
+
+    freeze=button("F5   Freeze","F5")
+    button("F7   Step","F7")
+    button("F8   Frame","F8")
+    label(actions,"Alt+F4  Close",9,muted).pack(side="right")
+
+    def press(e):
+        if e.keysym in ("F5","F7","F8","F10"):
+            debug(e.keysym)
+            return "break"
+        pad.press(e.keysym,e.char)
 
     def refresh():
         nonlocal last_read, display
@@ -169,12 +195,15 @@ def window(board):
                 if pad.typing != typing:
                     pad.clear()
                     pad.typing = typing
+                    keys[2][1].configure(text="Enter" if typing else "Space")
+                    for i,active,inactive in ((2,"Submit","Fire"),(3,"Type X","Flux"),(4,"Type P","Pause")):
+                        keys[i][2].configure(text=active if typing else inactive)
                 info.configure(text="Orbit BASIC    Type RUN and press Enter. Esc returns to Beacon." if typing
                                else "Use this window to play on the TV. Press Esc for Beacon OS.")
                 label_text = "●  Frozen" if frozen else "●  Connected" if root.focus_get() else "○  Click to play"
                 problem = ports["errors"] or not ports["locked"]
                 status.configure(text="Check FPGA" if problem else label_text,fg=ember if problem or frozen else mint)
-                metrics.configure(text=f"PC {cpu['pc']:04X}    A {cpu['a']:04X}    X {cpu['x']:04X}    SP {cpu['sp']:02d}    RP {cpu['rp']:02d}    FRAME {video['ticks']:05d}")
+                metrics.configure(text=f"PC {cpu['pc']:04X}   IR {cpu['ir']:04X}   A {cpu['a']:04X}   X {cpu['x']:04X}   SP {cpu['sp']:02d}   RP {cpu['rp']:02d}   FRAME {video['ticks']:05d}")
                 detail.configure(text=f"{video['cost']:5d} instructions   {video['count']:3d} objects   Scan {video['picture']:04X}   FX {ports['effect']:02d}")
             root.after(9,refresh)
         except (OSError,TimeoutError) as exc:

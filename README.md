@@ -19,6 +19,13 @@ one second to pause or two and a half seconds for Beacon. The optional
 uses volatile SRAM. Reload after power loss. The TV receives video-only
 DVI signalling through the HDMI connector.
 
+**The Tang can compile its own compiler.** After loading the FPGA, close
+the controller and drop a Glimmer file such as **examples/drift.gl** onto
+**Load Cartridge.cmd**. Forge runs on the board with the PC supplying a
+word disk over USB. Drop a Studio .hex file there to load it directly.
+Reload the original with **Load FPGA.cmd**. See [Forge](docs/forge.md)
+for the physical self-build and the 8,192-word cartridge limit.
+
 ## Sundiver
 
 An original arcade shooter set over the Basin. Break formations, chase a
@@ -85,6 +92,11 @@ With Node.js installed, `python -m tools.bootstrap examples/drift.gl` builds
 Glimmer with itself, then builds Sundiver, Beacon and the example from the
 new compiler. Run `python -m tools.forge_rtl --full` for an independent
 bootstrap with the Verilog CPU and a testbench disk.
+
+On a loaded, idle Tang, `python -m tools.workshop --bootstrap` runs those
+two compiler generations and the game build on the physical processor,
+compares all three outputs and starts the newly compiled game. This
+replaces the current cartridge and resets the game.
 
 ## Inside the project
 

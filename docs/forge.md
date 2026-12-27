@@ -34,6 +34,41 @@ before closing the tab. **Save ROM** exports the last successful build as
 lower-case hexadecimal, one word per line. See the [language guide](glimmer.md)
 for syntax and the [display reference](architecture.md) for the word format.
 
+## Compile on the Tang Nano 20K
+
+The Windows package contains a prebuilt Forge ROM, all of its Glimmer
+source and the game sources. Load the FPGA, close FPGA Controller, then
+use **Load Cartridge.cmd**. Choose a .gl file to compile on the Tang, or
+choose a Studio .hex file to run a finished cartridge. The physical build
+has 8,192 program words and 4,096 work words. The graphics memories stay
+in place. Changing cartridges clears work RAM, scores and game state.
+
+From a terminal in the extracted directory or source checkout, the following
+commands check the link, run the sprite demo, build its ROM to a new file
+while restoring Sundiver, and run the full self-hosting experiment.
+
+```sh
+python -m tools.workshop --check
+python -m tools.workshop examples/hello.gl
+python -m tools.workshop examples/hello.gl --output demo.hex --build-only
+python -m tools.workshop --bootstrap
+```
+
+The last command loads the compiler into the board's program memory.
+The Tang compiles its Glimmer source twice, using generation 1 as the
+compiler for generation 2. That second generation builds the game and OS.
+Outputs are saved as build/chip.stage1.hex, build/chip.stage2.hex and
+build/chip.boot.hex. The host compares the generated code to the bundled
+seed and game, then reads the uploaded game back from RAM before starting
+it. Expect the picture to stay still during compilation. The PC handles
+the disk, transfer and comparison. No host compiler, Node.js or FPGA
+development tools are needed for this test in the extracted package.
+
+Studio supplies source-level error messages. The board can instead report
+the source file, line number and a numeric Forge diagnostic. A failed
+compilation triggers a reload of the original game. If the link is
+interrupted, run **Load FPGA.cmd** to reconfigure temporary SRAM.
+
 ## Reproduce the compiler
 
 In Studio choose **Forge compiler** and click **Check compiler**. A second

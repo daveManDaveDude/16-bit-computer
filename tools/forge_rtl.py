@@ -1,38 +1,12 @@
 """Boot the Glimmer compiler on the Python and Verilog G16 with only a disk attached."""
 import argparse
 from array import array
-from dataclasses import dataclass
-from pathlib import Path
 
 from genesis.glimmer import compile_file
 from genesis.isa import Image, hex_words
 from genesis.machine import Machine
+from .disk import Output, sectors
 from .fpga import BUILD, ROOT, run
-
-
-def sectors(entry: Path):
-    """Yield the directory and the source words. No lexing or parsing in the host."""
-    others = sorted(p for p in entry.parent.glob("*.gl") if p != entry and p.is_file())
-    files = [entry, *others]
-    if len(files) > 31:
-        raise ValueError("At most 31 mounted files")
-    yield 0, len(files)
-    for bank, file in enumerate(files, 1):
-        text = file.read_text(encoding="utf-8")
-        if len(file.name) >= 128 or len(text) >= 65534 or "\0" in text:
-            raise ValueError(f"Invalid source page {file.name}")
-        for base, content in ((bank * 128, file.name), (bank << 16, text)):
-            for offset, char in enumerate(content):
-                yield base + offset, min(ord(char), 65535)
-
-
-@dataclass
-class Output:
-    words: list[int]
-    steps: int
-    ram: int
-    tokens: int
-    data_start: int
 
 
 def simulate(compiler, source):
@@ -73,24 +47,29 @@ def simulate(compiler, source):
     return Output(list(disk[0xc80000:0xc80000+size]), cpu.steps, ram, tokens, start)
 
 
-def rtl(compiler, source):
+def rtl(compiler, source, cached=False):
     """Feed only program memory and raw disk words to Icarus."""
     (BUILD / "forge-rtl.hex").write_text(hex_words(Image(compiler).padded()), encoding="ascii")
     with (BUILD / "forge-rtl.in").open("w", encoding="ascii") as dst:
         for addr, value in sectors(source):
             dst.write(f"{addr:06x} {value:04x}\n")
-    log = run(["vvp", "build/forge-rtl.vvp"])
-    if "RTL produced" not in log:
+    log = run(["vvp", "build/workshop.vvp" if cached else "build/forge-rtl.vvp"])
+    if "RTL produced" not in log or (cached and "Workshop ROM readback and cache passed" not in log):
         raise RuntimeError(log[-500:])
     results = (BUILD / "forge-rtl.out").read_text(encoding="ascii").splitlines()
     fields = [int(n) for n in results[0].split()]
     return Output([int(s, 16) for s in results[1:]], *fields)
 
 
-def verify(full=False):
+def verify(full=False, cache_all=False):
     BUILD.mkdir(exist_ok=True)
+    if not (BUILD / "config.vh").exists():
+        from .build import cartridge
+        cartridge()
     run(["iverilog", "-g2012", "-s", "forge_tb", "-o", "build/forge-rtl.vvp",
          "rtl/cpu.v", "tests/forge_tb.v"])
+    run(["iverilog", "-g2012", "-DUSE_WORKSHOP", "-s", "forge_tb", "-o", "build/workshop.vvp",
+         "rtl/cpu.v", "rtl/system.v", "rtl/workshop.v", "tests/forge_tb.v"])
     forge = ROOT / "compiler/forge.gl"
     compiler = compile_file(forge).image.words
     jobs = [("sprite", ROOT / "examples/hello.gl")]
@@ -103,6 +82,8 @@ def verify(full=False):
         hardware = rtl(compiler, path)
         if result != hardware:
             raise AssertionError(f"{name}: Python and RTL execution results differ")
+        if (cache_all or name == "sprite") and result != rtl(compiler, path, cached=True):
+            raise AssertionError(f"{name}: integrated memory, loader or disk result differs")
         if (hardware.words, hardware.ram, hardware.data_start) != (
                 reference.image.words, reference.used, reference.data_start):
             raise AssertionError(f"{name}: output does not match the seed compiler")
@@ -116,4 +97,6 @@ def verify(full=False):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--full", action="store_true", help="also self-compile twice, then build Sundiver")
-    verify(ap.parse_args().full)
+    ap.add_argument("--cache-all", action="store_true", help="repeat every job on the hardware disk cache")
+    options = ap.parse_args()
+    verify(options.full, options.cache_all)

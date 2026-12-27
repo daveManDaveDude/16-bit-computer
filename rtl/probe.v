@@ -9,13 +9,13 @@ module GW_JTAG(input tck_pad_i, input tms_pad_i, input tdi_pad_i,
                output update_dr_o, output enable_er1_o, output enable_er2_o);
 endmodule
 
-module probe #(parameter WIDTH=32)(
-    input [WIDTH-1:0] view, output reg [15:0] command = 0,
+module probe #(parameter WIDTH=32, parameter COMMAND=16)(
+    input [WIDTH-1:0] view, output reg [COMMAND-1:0] command = 0,
     output reg change = 0
 );
     wire tck, tdi, scanning, update, active;
     reg [WIDTH-1:0] bits;
-    reg sampled = 0, previous = 0;
+    reg sampled = 0, previous = 0, incoming = 0;
     reg [WIDTH-1:0] transfer;
     (* keep *) GW_JTAG debug(.tdo_er1_i(bits[0]), .tdo_er2_i(1'b0),
                   .tck_o(tck), .tdi_o(tdi), .shift_dr_capture_dr_o(scanning),
@@ -27,15 +27,18 @@ module probe #(parameter WIDTH=32)(
     always @(negedge tck) begin
         transfer <= bits;
         previous <= sampled;
+        // The hard TAP also clocks TDI out on the rising edge. Keep the
+        // first shift bit away from that same-edge hold-time boundary.
+        incoming <= tdi;
     end
     always @(posedge tck) begin
         sampled <= scanning;
         if (active && scanning) begin
             if (!previous) bits <= view;
-            else bits <= {tdi, transfer[WIDTH-1:1]};
+            else bits <= {incoming, transfer[WIDTH-1:1]};
         end
         if (active && update) begin
-            command <= transfer[WIDTH-1 -: 16];
+            command <= transfer[WIDTH-1 -: COMMAND];
             change <= ~change;
         end
     end

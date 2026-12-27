@@ -10,9 +10,11 @@ module forge_tb;
     wire [11:0] ram_addr;
     wire [4:0] sp, rp;
     wire halted, store, send, retire;
+`ifndef USE_WORKSHOP
     g16 cpu(.clk(clk),.reset(reset),.enable(1'b1),.rom_addr(rom_addr),.rom_q(rom_q),
         .ram_addr(ram_addr),.ram_q(ram_q),.store(store),.keys(16'b0),.ticks(16'b0),.aux(aux),
         .accepted(1'b1),.send(send),.pc(pc),.a(a),.sp(sp),.rp(rp),.halted(halted),.ir(ir),.retire(retire));
+`endif
 
     // A 24-bit word address, backed by 256-word sectors allocated on demand.
     // Sector 0 is a permanently blank read-only page for unwritten locations.
@@ -81,6 +83,9 @@ module forge_tb;
             end
         join
     end
+`ifdef USE_WORKSHOP
+    `include "tests/workshop_tb.vh"
+`else
     always @(posedge clk) begin
         rom_q <= rom[rom_addr];
         ram_q <= ram[ram_addr];
@@ -112,4 +117,5 @@ module forge_tb;
             end
         end
     end
+`endif
 endmodule

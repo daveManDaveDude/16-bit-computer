@@ -105,6 +105,33 @@ and [top.v](../rtl/top.v). The CPU stops in phase 2 with its next instruction
 ready. A frame step stops after a complete swap. The pixel clock continues
 refreshing the current page while execution is frozen.
 
+## Workshop
+
+An extended 768-bit ER1 scan includes the original 128-bit response as
+its low words. The extra 640 bits carry a 32-word sector, message ID,
+rolling check, sector number, retirement count, status, ROM address width
+and signature 4616. The top of an incoming scan contains the command,
+response ID, check and sector. A short scan can still use all legacy
+commands. The hard TAP requires padding at both ends of the serial path.
+
+Only the guarded loader command 6E10 with ID 474E and check 1616 can put
+the CPU into cartridge replacement. In this state a 7xxx command writes
+32 words and returns their full synchronous readback. An 8xxx reads an
+existing sector. 6E11 boots a normal cartridge. 6E12 boots with the
+external word disk mapped to INPUT and OUT. Program memory is unwritable
+by the G16 itself. Readback covers the complete 8,192 words including
+the HALT padding.
+
+In disk mode the processor stops at a retirement boundary for a cache
+lookup after OUT(offset). There are 128 fully associative lines of 32 words,
+with sequential tag search, FIFO replacement and dirty writeback. A clean
+miss requests a sector. A dirty miss waits for acknowledgement of the
+old line first. Command 9001 supplies a read and 9002 acknowledges a write.
+Stale IDs are ignored and bad checks trigger a fresh request. HALT flushes
+dirty sectors before the adapter reports completion. Sector checks are
+16-bit transfer diagnostics. Generated ROMs are compared word for word.
+See [workshop.v](../rtl/workshop.v) and [the protocol](forge.md).
+
 ## Board and reference material
 
 The 27 MHz input is pin 4. The PLL multiplies by 55/4 to 371.25 MHz.

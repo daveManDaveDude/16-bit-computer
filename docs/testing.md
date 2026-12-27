@@ -30,6 +30,7 @@ on 127.0.0.1 port 7616. The game needs no server when bundled.
 | [Compiler](../tests/test_glimmer.py) | Calls, array access, recursion, flow control, unsigned arithmetic, edge cases and diagnostics. |
 | [Forge](../tests/test_forge.py) | Rebuild the compiler twice, then build the game. Compare Glimmer ROM words, symbols, data boundaries and work allocation against the Python seed. Include mutual recursion, diagnostics, cyclic includes and 144 seeded expressions. |
 | [Forge RTL](../tests/forge_tb.v) | Compile the minimal sprite on the Verilog CPU. In full mode the RTL executes both generations and builds Beacon with Sundiver. Check all words, RAM usage, data boundaries, token counts and exact retirement counts against the Python processor. |
+| [Workshop](../tests/workshop_tb.vh) | Repeat through the actual synchronous program memory, loader and disk cache. Check word-for-word upload, normal INPUT/OUT, stale IDs, corrupted transfers and dirty writeback. Full mode exercises evictions over the complete bootstrap. |
 | [Video](../tests/test_video.py) | Compare all 57,600 logical samples from the NAND and reference renderers, then 921,600 active RTL pixels per frame for two scenes. Validate sync timing, clipping, mirroring, doubling and scan digest. |
 | [Link](../tests/test_links.py) | Decode all 65,536 ordered byte pairs, check control codes, running bias and NAND symbols against RTL. Exercise all UART bytes and framing faults. |
 | [Workbench](../tests/simulator.js) | Compare JS gate and instruction execution, RAM, stacks, live probes, delayed events and breakpoint handling. |
@@ -53,6 +54,12 @@ shown as repeated wire IDs. One delay unit is a simulation convention.
 Dedicated FPGA resources such as the PLL and OSER10 are physical primitives.
 
 ## Physical tests
+
+For a read-only extended scan use `python -m tools.workshop --check`.
+The two-pattern echo test also runs before cartridge replacement. On a
+loaded board, `python -m tools.workshop --bootstrap` rebuilds Forge and
+the game on the physical G16. Follow with `python -m tools.device_test`
+without --load to verify the actual output of that compilation.
 
 **These commands reset the game.** Close the FPGA Controller first. Use an
 idle Tang Nano 20K and the normal Windows D2XX driver. The full verification

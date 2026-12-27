@@ -13,7 +13,9 @@ module computer(
     output retire, output present, output swap, output audio_write,
     output reg [15:0] sound, output reg [15:0] ticks, output reg [15:0] keys,
     output reg [15:0] frame_hash, output reg [15:0] frame_cost,
-    output reg [15:0] port_out, output reg excess, output clearing
+    output reg [15:0] port_out, output reg excess, output clearing,
+    input loading, input upload, input [13:0] upload_addr, input [15:0] upload_data,
+    output [15:0] readback, output send
 );
     localparam BITS = `PROGRAM_BITS;
     reg [15:0] rom[0:(1<<BITS)-1];
@@ -24,15 +26,20 @@ module computer(
     wire [13:0] rom_addr, link;
     wire [11:0] ram_addr;
     wire [15:0] left;
-    wire store, put, send;
+    wire store, put;
     reg [12:0] scrub=0;
     assign clearing = !scrub[12];
     wire init = reset || clearing;
     wire [11:0] data_addr = clearing ? scrub[11:0] : ram_addr;
+    // The CPU is held in reset throughout cartridge replacement. The
+    // program port is read-only during execution, including compilation.
+    wire [BITS-1:0] program_addr = loading ? upload_addr[BITS-1:0] : rom_addr[BITS-1:0];
+    assign readback = rom_q;
     always @(posedge clk) begin
         if (reset) scrub <= 0;
         else if (clearing) scrub <= scrub + 1'b1;
-        rom_q <= rom[rom_addr[BITS-1:0]];
+        if (loading && upload) rom[program_addr] <= upload_data;
+        rom_q <= rom[program_addr];
         outside <= rom_addr >= (1 << BITS);
         if (clearing || store) ram[data_addr] <= clearing ? 16'd0 : a;
         ram_q <= ram[data_addr];

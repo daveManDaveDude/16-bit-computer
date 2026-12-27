@@ -22,7 +22,13 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
     wire [15:0] command;
     wire change;
     reg [111:0] snapshot=0;
-    probe #(.WIDTH(128)) scope({16'h4716,snapshot}, command, change);
+    // A short 128-bit scan still reads the legacy low words and writes
+    // the top 16 command bits. Extended scans carry a 32-word sector.
+    wire [639:0] wide_view;
+    wire [15:0] response_id, response_check;
+    wire [511:0] response;
+    probe #(.WIDTH(768),.COMMAND(560)) scope({wide_view,16'h4716,snapshot},
+        {command,response_id,response_check,response}, change);
     reg [2:0] toggle=0;
     reg [3:0] power=0;
     reg [1:0] k1=0, k2=0, buttons=0;
@@ -53,6 +59,7 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
     reg [1:0] run_mode=0;
     reg [1:0] view=0;
     wire running = run_mode != 1;
+    wire loading, upload, send, disk_mode, waiting;
     wire [7:0] received;
     wire valid,busy;
     uart keyboard(osc,rx,tx,received,valid,ticks[7:0],swap,busy);
@@ -73,17 +80,25 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
                 5: view <= command[1:0];
             endcase
         end
-        if (boot) begin
+        if (loading) run_mode <= 0;
+        if (boot || loading) begin
             external_keys <= 0;
             ascii <= 0;
             ttl <= 0;
         end
     end
     wire [15:0] controls = {8'd0,external_keys | {1'b0, |buttons,4'd0,buttons}};
-    computer system_bus(osc,boot,running,controls,{8'd0,ascii},
+    wire [13:0] upload_addr;
+    wire [15:0] upload_data, readback, disk_input;
+    workshop station(osc,boot,event_ready,command,response_id,response_check,response,
+        wide_view,loading,upload,upload_addr,upload_data,readback,
+        retire,send,ir,a,halted,disk_mode,waiting,disk_input);
+    computer system_bus(osc,boot || loading,running && !waiting,controls,
+        disk_mode ? disk_input : {8'd0,ascii},
         page,request,list_write,list_addr,list_data,objects,style,inspect,inspected,
         pc,a,x,ir,sp,rp,phase,halted,retire,present,swap,audio_write,sound,ticks,keys,
-        frame_hash,frame_cost,port_out,excess,clearing);
+        frame_hash,frame_cost,port_out,excess,clearing,
+        loading,upload,upload_addr,upload_data,readback,send);
     assign led = ~{halted | overrun | excess,locked,ticks[5],keys[2:0]};
     reg [15:0] f1,f2,d1,d2;
     reg [3:0] delay=0;
@@ -95,7 +110,7 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
         f2 <= f1;
         d1 <= picture;
         d2 <= d1;
-        if (boot) begin
+        if (boot || loading) begin
             executed <= 0;
             audio_event <= 0;
         end else begin

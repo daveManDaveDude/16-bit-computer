@@ -26,10 +26,29 @@ the window releases the keys. The board times out missing input after
 300 ms. Only one program can use the debugger at a time. Close the controller
 before reloading or running hardware tests.
 
+The key panels also respond to the mouse. **F5** freezes and resumes the
+processor, **F7** steps one instruction and **F8** steps to the next frame.
+The instruction register, program counter and frame number update live.
+The display continues refreshing while the computer is frozen.
+
 If your board uses an openFPGALoader-compatible driver, the alternative
 SRAM command from the extracted directory is
 `openFPGALoader -b tangnano20k -m build/genesis.fs`. The included USB
 controller and hardware tests use Windows D2XX specifically.
+
+## Load your own program
+
+After **Load FPGA.cmd**, close the controller and drop a .hex file from
+Studio onto **Load Cartridge.cmd**. Double-clicking the command opens a
+file picker. For a .gl program the Tang will compile the source first.
+The PC provides disk space through USB. Keep the entry point and its
+includes in a single folder with at most 31 Glimmer files. Try
+**examples/drift.gl**, then use the two buttons to steer the ship.
+
+This replaces temporary program memory and starts a fresh session. The
+game and high score reset. If you want the original back, run **Load
+FPGA.cmd** or `python -m tools.workshop --game`. The [Forge guide](forge.md)
+explains how to compile an entire cartridge and rebuild Forge on the Tang.
 
 ## Controls
 

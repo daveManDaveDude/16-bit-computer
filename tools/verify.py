@@ -22,7 +22,7 @@ def main():
     for name in ("simulator","desktop","gameplay","forge"):
         check("node",f"tests/{name}.js")
     check(sys.executable,"-m","unittest","discover","-v")
-    check(sys.executable,"-m","tools.forge_rtl",*(["--full"] if args.full else []))
+    check(sys.executable,"-m","tools.forge_rtl",*(["--full","--cache-all"] if args.full else []))
     check(sys.executable,"-m","tools.prove")
     if args.route:
         build("genesis",args.seed)

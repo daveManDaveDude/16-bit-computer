@@ -172,3 +172,53 @@ without registering a proprietary tool licence.
   every instruction. Rotating two buffers and copying only the trace being
   inspected took a local Node run from about 109,000 to 135,000 instructions
   per second. Full speed gameplay uses the instruction engine.
+
+### The board compiles its own compiler
+
+* Running the compiler on hardware required somewhere to put its disk.
+  The RAM budget had seven free blocks and the compiler made 254,331
+  disk accesses per self-build. An instrumented run compared cache sizes,
+  sector sizes and replacement policies. A four-block cache with 128 lines
+  of 32 words, sequential lookup and FIFO replacement reduced that to
+  9,271 reads and 2,800 writes on the wire. No SDRAM or driver changes.
+* The first wider probe passed simulation and timing, but the physical
+  board returned processor state for every view. An overshift test sent
+  0xAA patterns through the full scan chain. Each isolated high bit was
+  spreading into an adjacent bit, even at 250 kHz. Sampling the hard
+  TAP's data on the opposite edge fixed the problem. Added an echo test
+  before allowing an upload. Boot holds the CPU in reset during replacement
+  and every one of the 8,192 words gets an independent readback.
+* The integrated bench deliberately sends a stale reply, a bad sector check
+  and a bad write acknowledgement. The tiny sprite build takes 107,776
+  instructions. Both Icarus and the board issued 96 reads and 80 writes.
+  Full integrated Icarus runs reproduced all three ROM images and both
+  hardware transfer counts, including the game build's 8,925 reads and
+  2,779 writes.
+* Physical SRAM image 0D5F, route seed 2, uses 5,767 LUT4, 4,430 DFF and
+  43 of 46 BSRAM blocks. The pixel path passed at 107.24 MHz. Two complete
+  hardware self-builds took 13.7 and 13.6 seconds in the compiler, each
+  producing an identical 5,517 words after 11,269,426 retirements. Generation
+  two built the 6,850-word game and OS on the FPGA in 13.2 seconds. The
+  PC served the disk, checked the results and loaded them back onto G16.
+* Ran the physical tests without replacing that board-built cartridge.
+  All 1,000 single steps and 135 stores matched. Both the 617-frame desktop
+  recording and 3,180-frame game recording passed, including every expected
+  scan hash and 259 sampled RAM reads. The two recordings cover 74,378,622
+  instructions at frame boundaries. The physical cartridge was left at
+  the title. Studio ROMs and Glimmer sources can now be loaded from the
+  extracted package using Load Cartridge.cmd.
+
+* The first repeat from an extracted ZIP reported a fault after 8,538,339
+  instructions in generation two. The game restored itself. At that count
+  the reference is between OUT(offset) and INPUT, an active cache lookup.
+  An asynchronous status scan can catch an intermediate combination of
+  bits. Require two identical complete mailbox readings and the expected
+  next message ID before processing a request. A persistent fault remains
+  fatal. Added tests for a transient fault, a changing address, a stale ID
+  and wraparound. A fresh extraction self-compiled twice in 19.1 seconds
+  each, then built the game in 18.5 seconds with identical words. The
+  extracted folder contains no implementation of the host compiler.
+* Tested foreground keyboard control on the real board, including Esc to
+  Beacon, freeze and instruction stepping. Frame step changed the counter
+  from 4,279 to 4,280. F10 interacts with the Windows menu key. Added F7
+  and clickable debugger controls as well as a readout of the instruction.

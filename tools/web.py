@@ -1,6 +1,7 @@
 """Bundle our console and debugger as an offline HTML application."""
 import json
 from genesis.glimmer import compile_file
+from genesis.isa import hex_words
 from .fpga import ROOT,BUILD
 from .build import cartridge
 
@@ -11,6 +12,7 @@ def bundle(directory=None):
     web=ROOT/"web"
     compiler=ROOT/"compiler"
     forge=compile_file(compiler/"forge.gl")
+    (BUILD/"forge.hex").write_text(hex_words(forge.image.words),encoding="ascii",newline="\n")
     toolchain=dict(rom=forge.image.words,
                    sources={p.name:p.read_text(encoding="utf-8") for p in sorted(compiler.glob("*.gl"))},
                    examples={p.name:p.read_text(encoding="utf-8") for p in sorted((ROOT/"examples").glob("*.gl"))})
