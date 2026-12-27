@@ -5,9 +5,11 @@ from unittest.mock import call,patch
 
 from tools import desk
 from .test_desk import Sink,decode
+from .test_beacon import unpack
 
 
-def check():
+def check(hd=False):
+    neutral=desk.report_hd() if hd else desk.report()
     root=tk.Tk()
     root.withdraw()
     sink=Sink()
@@ -31,7 +33,7 @@ def check():
 
     def start():
         pad=next(c for c in root.winfo_children() if isinstance(c,tk.Canvas))
-        assert set(sink.sent)=={desk.report()},sink.sent
+        assert set(sink.sent)=={neutral},sink.sent
         send(root,"FocusOut")
         send(root,"KeyPress",keysym="k",char="k",state=0)
         send(root,"FocusIn")
@@ -42,22 +44,29 @@ def check():
         send(root,"KeyPress",keysym="d",char="d",state=0x20000)
         send(root,"KeyPress",keysym="a",char="a",state=numlock)
         send(root,"KeyPress",keysym="Right",char="",state=numlock|0x40000)
+        if hd:
+            send(root,"KeyPress",keysym="s",char="\x13",state=4|numlock)
+            send(root,"KeyPress",keysym="F3",char="",state=1|numlock)
         with patch.object(pad,"winfo_width",return_value=640),patch.object(pad,"winfo_height",return_value=360):
             send(pad,"Configure")
             send(pad,"Motion",x=90,y=40)
             send(pad,"ButtonPress-1",num=1,x=320,y=180)
-        root.after(70,verify)
+        root.after(240 if hd else 70,verify)
 
     def verify():
-        events=[decode(frame) for frame in sink.sent[1:]]
-        assert (130,1,65,28961) in events,events
-        assert [char for _,_,char,_ in events if char]==[65],events
+        events=[(unpack if hd else decode)(frame) for frame in sink.sent[1:]]
+        if hd:
+            assert (128,3,17,(640,360)) in events,events
+            assert [ch for _,_,ch,_ in events if ch]==[17,97,2,19,156],events
+        else:
+            assert (130,1,65,28961) in events,events
+            assert [ch for _,_,ch,_ in events if ch]==[65],events
         assert send(root,"KeyPress",keysym="F11",state=0)=="break"
         assert send(root,"KeyPress",keysym="F11",state=0)=="break"
         assert attr.call_args_list==[call("-fullscreen",True),call("-fullscreen",False)]
         send(root,"KeyPress",keysym="q",char="q",state=0)
         send(root,"FocusOut")
-        assert sink.sent[-1]==desk.report()
+        assert sink.sent[-1]==neutral
         count=len(sink.sent)
         send(root,"KeyPress",keysym="e",char="e",state=0)
         root.after(120,lambda:resume(count))
@@ -68,7 +77,8 @@ def check():
         root.after(100,lambda:finish(count))
 
     def finish(count):
-        assert sink.sent[count:] and set(sink.sent[count:])=={desk.report()}
+        assert sink.sent[count:] and set(sink.sent[count:])=={neutral}
+        root.after_cancel(timeout)
         root.tk.call(root.protocol("WM_DELETE_WINDOW"))
 
     root.report_callback_exception=fail
@@ -76,15 +86,16 @@ def check():
             patch.object(root,"attributes") as attr, \
             patch("tkinter.messagebox.showerror",side_effect=fail):
         root.after(40,start)
-        root.after(5000,lambda:fail("Tk test timeout"))
-        desk.window(sink)
+        timeout=root.after(5000,lambda:fail("Tk test timeout"))
+        desk.window(sink,SimpleNamespace(error=None,disk=SimpleNamespace(folder=SimpleNamespace(name="Test"))) if hd else None)
     if errors:
         if len(errors[0])==3 and isinstance(errors[0][1],BaseException):
             raise errors[0][1].with_traceback(errors[0][2])
         raise AssertionError(errors)
-    assert sink.sent[-1]==desk.report()
-    print("PASS Tk pointer, click, text, hotkeys, fullscreen, focus loss, queue release and close")
+    assert sink.sent[-1]==neutral
+    print("PASS","Beacon 2" if hd else "Beacon 1.1","Tk pointer, click, text, hotkeys, fullscreen, focus loss, queue release and close")
 
 
 if __name__=="__main__":
     check()
+    check(True)

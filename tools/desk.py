@@ -23,6 +23,25 @@ def report(common=0, game=0, char=0, point=None):
     elif common&128:
         raise ValueError("A click needs a position")
     data=bytes((0x47,common,game,char,pixel&255,pixel>>8))
+    return encode(data)
+
+
+def report_hd(common=0,game=0,char=0,point=None):
+    """Absolute 11+10-bit pointer, raw ASCII or one editing key and Shift."""
+    if not (0<=common<=255 and not common&64 and 0<=game<64 and 0<=char<256):
+        raise ValueError("Invalid desktop event")
+    if point is None:
+        if common&128:
+            raise ValueError("A click needs a position")
+        x,y=2047,1023
+    else:
+        x,y=point
+        if not 0<=x<1280 or not 0<=y<720:
+            raise ValueError("Outside the desktop")
+    return encode(bytes((0x60|(y>>5),common,game,char,x&255,((y&31)<<3)|(x>>8))))
+
+
+def encode(data):
     crc=0
     for value in data:
         crc^=value
@@ -58,12 +77,18 @@ COMMON={"left":1,"up":1,"right":2,"down":2,"escape":32,
         "mouse1":128,"mouse2":8,"mouse3":32}
 PLAY={"a":1,"d":2,"space":4,"return":4,"kp_enter":4,"z":4,"x":8,
       "shift_l":8,"shift_r":8,"p":16}
+EDIT={"left":1,"right":2,"up":3,"down":4,"prior":5,"next":6,"home":7,
+      "backspace":8,"tab":9,"end":11,"f5":12,"return":13,"kp_enter":13,
+      "f6":18,"f1":20,"f2":25,"f3":28,"escape":27,"f8":31,"f12":31,"delete":127}
+CTRL={"f":10,"g":29,"n":14,"o":15,"a":16,"c":17,"s":19,"y":21,"v":22,"w":23,"x":24,"z":26}
 
 
 class Inputs:
     """Hold short taps across at least one 60 Hz frame, including the click position."""
-    def __init__(self, uart):
+    def __init__(self, uart,hd=False):
         self.uart=uart
+        self.hd=hd
+        self.report=report_hd if hd else report
         self.clear()
 
     def clear(self):
@@ -72,27 +97,60 @@ class Inputs:
         self.down_at={}
         self.text=deque()
         self.wheel=deque()
+        self.edges=deque()
+        self.button_at=-1
         self.point=self.click=None
         self.last=(0,None)
         self.sent=self.typed=self.wheeled=-1
-        self.uart.write(report())
+        self.uart.write(self.report())
 
-    def press(self, key, text=""):
+    def pointer_edge(self):
+        if len(self.edges)<8:
+            buttons=0
+            for flags in self.held.values():
+                buttons|=flags&0xa8
+            self.edges.append((buttons,self.point or (self.click if buttons&128 else None)))
+
+    def press(self, key, text="",ctrl=False,shift=False):
         key=key.lower()
         if key=="mouse1" and self.point is None:
             return
+        if key in self.held and self.hd and (key in ("f1","f2","f5","f6","f8","f12") or
+                                           (ctrl and key not in ("z","y"))):
+            return
         if key not in self.held:
-            value=COMMON.get(key,0)|(PLAY.get(key,0)<<8)
+            common=COMMON.get(key,0)
+            game=PLAY.get(key,0)
+            if self.hd and not key.startswith("mouse"):
+                game=(game|common) if not ctrl else 0
+                common=0
+            value=common|(game<<8)
             self.held[key]=value
-            self.pending|=value
             if key=="mouse1":
                 self.click=self.point
+            if self.hd and key.startswith("mouse"):
+                self.pointer_edge()
+            else:
+                self.pending|=value
+        if self.hd:
+            code=CTRL.get(key,0) if ctrl else EDIT.get(key,0)
+            if ctrl and shift and key=="z":
+                code=21
+            if not ctrl and not code and len(text)==1 and 32<=ord(text)<=126:
+                code=ord(text)
+            if code==31:
+                self.text.clear()
+            if code and len(self.text)<128:
+                self.text.append(code|(128 if shift else 0))
+            return
         char={"return":"\r","kp_enter":"\r","backspace":"\b"}.get(key,text.upper())
         if len(char)==1 and (char in "\r\b" or 32<=ord(char)<=95) and len(self.text)<128:
             self.text.append(ord(char))
 
     def release(self, key):
-        self.held.pop(key.lower(),None)
+        k=key.lower()
+        if self.held.pop(k,None) is not None and self.hd and k.startswith("mouse"):
+            self.pointer_edge()
 
     def scroll(self, delta):
         if delta and len(self.wheel)<12:
@@ -102,51 +160,66 @@ class Inputs:
         held=0
         for v in self.held.values():
             held|=v
-        if self.wheel and now-self.wheeled>=.060:
+        if not self.edges and self.wheel and now-self.wheeled>=.060:
             self.pending|=self.wheel.popleft()
             self.wheeled=now
         mask=held|self.pending
         self.pending=0
         for bit in range(14):
             flag=1<<bit
+            if self.hd and flag&0xa8:
+                continue
             if mask&flag and not self.last[0]&flag:
                 self.down_at[flag]=now
             if now-self.down_at.get(flag,-1)<.024:
                 mask|=flag
         point=self.point
-        if mask&128:
-            if self.click and now-self.down_at[128]<.024:
-                point=self.click
-            elif point is None:
+        if self.hd:
+            # Long paints and very short taps must retain both screen
+            # positions. Guest games sample buttons only once per SHOW.
+            if self.edges and now-self.button_at>=.024:
+                buttons,point=self.edges.popleft()
+                mask=(mask&~0xa8)|buttons
+                self.button_at=now
+            elif now-self.button_at<.024:
+                mask=(mask&~0xa8)|(self.last[0]&0xa8)
                 point=self.last[1]
+        elif mask&128 and self.click and now-self.down_at[128]<.024:
+            point=self.click
+        if mask&128 and point is None:
+            point=self.last[1] or self.click
         char=0
         if self.text and now-self.typed>=.024:
             char=self.text.popleft()
             self.typed=now
         if char or self.last!=(mask,point) or now-self.sent>=.070:
-            self.uart.write(report(mask&255,mask>>8,char,point))
+            self.uart.write(self.report(mask&255,mask>>8,char,point))
             self.sent=now
             self.last=(mask,point)
         return self.last
 
 
-def locate(x,y,width,height):
+def locate(x,y,width,height,hd=False):
     """Map the 16:9 area, even when a PC monitor has a different shape."""
     w=min(width,height*16//9)
     h=min(height,width*9//16)
     x-=(width-w)//2
     y-=(height-h)//2
     if 0<=x<w and 0<=y<h:
-        return x*320//w,y*180//h
+        return (x*1280//w,y*720//h) if hd else (x*320//w,y*180//h)
     return None
 
 
-def window(uart):
+def window(uart,work=None):
     import tkinter as tk
     from tkinter import messagebox
-    tx=Inputs(uart)
+    hd=work is not None
+    tx=Inputs(uart,hd)
     root=tk.Tk()
-    root.title("Beacon  /  Keyboard and mouse")
+    title="Beacon  /  Keyboard and mouse"
+    if hd:
+        title+="  /  "+work.disk.folder.name
+    root.title(title)
     # Tk maps Num Lock to Mod1 on Windows. Keep it out of the shortcut
     # mask even when an extended key (e.g. a cursor key) is pressed.
     shortcuts=0x04 | 0x20000 | (0x10 if root.tk.call("tk","windowingsystem")=="win32" else 0x08)
@@ -164,10 +237,12 @@ def window(uart):
     status.pack(side="right")
     bottom=tk.Frame(root,bg=bg,padx=21,pady=13)
     bottom.pack(side="bottom",fill="x")
-    label(bottom,"Esc  Desk      Wheel  Page      Hold left  Fly & fire",10,faint).pack(side="left")
+    hints="F1  Help    F5  Run    F6  Build    F12  Return" if hd else "Esc  Desk      Wheel  Page      Hold left  Fly & fire"
+    label(bottom,hints,10,faint).pack(side="left")
     pad=tk.Canvas(root,width=704,height=396,highlightthickness=0,bg=bg,takefocus=True,cursor="crosshair")
     pad.pack(expand=True,fill="both",padx=22)
     fullscreen=focused=closed=False
+    timer=None
 
     def draw(event=None):
         w,h=pad.winfo_width(),pad.winfo_height()
@@ -186,10 +261,11 @@ def window(uart):
                 pad.create_line(px-i*14,py,px,py,px,py-j*14,fill=mint if focused else faint,width=2)
         pad.create_text(w//2,h//2-15,text="Move here, look at the TV" if focused else "Click to give Beacon control",
                         fill=white,font=("Segoe UI",16,"bold"))
-        pad.create_text(w//2,h//2+16,text="Left click to select    ·    Right click for Beacon" if focused
+        hint="Drag a title to move    ·    Right click for apps" if hd else "Left click to select    ·    Right click for Beacon"
+        pad.create_text(w//2,h//2+16,text=hint if focused
                         else "Only this window forwards keys and mouse input.",fill=faint,font=("Segoe UI",11))
         pad.create_text(x+23,y+24,anchor="w",text="TANG NANO 20K   /   USB SERIAL",fill=faint,font=("Consolas",10))
-        pad.create_text(x+sw-23,y+sh-24,anchor="e",text="F11   Window" if fullscreen else "320 × 180",
+        pad.create_text(x+sw-23,y+sh-24,anchor="e",text="F11   Window" if fullscreen else ("1280 × 720" if hd else "320 × 180"),
                         fill=faint,font=("Consolas",10))
         status.configure(text="●  Sending to Tang" if focused else "○  Input paused",fg=mint if focused else faint)
 
@@ -198,6 +274,8 @@ def window(uart):
         if closed:
             return
         closed=True
+        if timer is not None:
+            root.after_cancel(timer)
         with suppress(OSError):
             tx.clear()
         root.destroy()
@@ -229,7 +307,7 @@ def window(uart):
 
     def move(event):
         if focused:
-            tx.point=locate(event.x,event.y,pad.winfo_width(),pad.winfo_height())
+            tx.point=locate(event.x,event.y,pad.winfo_width(),pad.winfo_height(),hd)
 
     def button(event):
         was=focused
@@ -238,16 +316,28 @@ def window(uart):
         if was and tx.point is not None:
             tx.press("mouse"+str(event.num))
 
+    def release_button(event):
+        move(event)
+        tx.release("mouse"+str(event.num))
+
     def press(event):
-        if not focused or event.state & shortcuts:
+        if not focused or event.state & (shortcuts & ~4 if hd else shortcuts):
             return
         if event.keysym=="F11":
             toggle()
             return "break"
-        tx.press(event.keysym,event.char)
+        tx.press(event.keysym,event.char,bool(event.state&4),bool(event.state&1))
+        if hd:
+            return "break"
 
     def tick():
+        nonlocal timer
+        timer=None
         if closed:
+            return
+        if work and work.error:
+            messagebox.showerror("Beacon disc",str(work.error),parent=root)
+            close()
             return
         if focused:
             try:
@@ -262,11 +352,11 @@ def window(uart):
                 x,y=point
                 w,h=pad.winfo_width(),pad.winfo_height()
                 sw,sh=min(w,h*16//9),min(h,w*9//16)
-                px=(w-sw)//2+x*sw/320
-                py=(h-sh)//2+y*sh/180
+                px=(w-sw)//2+x*sw/(1280 if hd else 320)
+                py=(h-sh)//2+y*sh/(720 if hd else 180)
                 pad.create_oval(px-9,py-9,px+9,py+9,outline=amber if mask&128 else mint,
                                 width=2,tags="pointer")
-        root.after(7,tick)
+        timer=root.after(7,tick)
 
     tk.Button(bottom,text="F11   Full screen",command=toggle,takefocus=False,relief="flat",
               bg="#263549",fg=white,activebackground="#386053",activeforeground=white,
@@ -277,7 +367,7 @@ def window(uart):
     pad.bind("<MouseWheel>",lambda e:focused and tx.scroll(e.delta))
     for i in range(1,4):
         pad.bind(f"<ButtonPress-{i}>",button)
-        pad.bind(f"<ButtonRelease-{i}>",lambda e:tx.release("mouse"+str(e.num)))
+        pad.bind(f"<ButtonRelease-{i}>",release_button)
     root.bind("<KeyPress>",press)
     root.bind("<KeyRelease>",lambda e:tx.release(e.keysym))
     # Toplevel bindings also see focus events for the canvas. A click or
@@ -286,21 +376,30 @@ def window(uart):
     root.bind("<FocusOut>",lambda e:focus(False))
     root.protocol("WM_DELETE_WINDOW",close)
     pad.focus_set()
-    root.after(0,tick)
+    timer=root.after(0,tick)
     root.mainloop()
 
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--serial",help="Tang USB debugger serial without A/B suffix")
+    ap.add_argument("--folder",help="the folder mounted by Beacon Desktop.cmd")
     ap.add_argument("--check",action="store_true",help="test the UART with a neutral report and exit")
     args=ap.parse_args()
     try:
+        with connect(args.serial) as board:
+            version=board.ask(0x5004)[5:]
+        if version==[0x4702,0x534c]:
+            from .beacon import control,DEFAULT
+            control(args.serial,args.folder or DEFAULT,check=args.check)
+            return
+        if args.folder:
+            raise OSError("Use Beacon Desktop.cmd with this folder first.")
         with serial_input(args.serial) as uart:
             print("Connected to Beacon. Keyboard and mouse use USB UART B at 115200.")
             if not args.check:
                 window(uart)
-    except OSError as exc:
+    except (OSError,ValueError) as exc:
         raise SystemExit(f"{exc}\nClose FPGA Controller and serial tools first. Use the current SRAM or flash build.") from exc
 
 

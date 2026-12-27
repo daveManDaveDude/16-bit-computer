@@ -1,0 +1,197 @@
+# The compiler sees the active buffer as page 1 and the other mounted
+# files as include pages. The PC never has to compile the source.
+var compile_run, bad_file, bad_line, words, variables, tokens
+var have_result, result, interrupted, log_page[10]
+
+proc stage(slot,page,entry)
+  var i,n,dst,base,c
+  log_page[page] = slot
+  dst = page<<7
+  for i = 0 to 23
+    c = filename[slot*24+i]
+    store(8,dst+i,c)
+    if !c
+      break
+    end
+  end
+  n = bytes[slot]-1
+  base = slot_address(slot)+32
+  if entry
+    n = length
+  end
+  for i = 0 to n-1
+    if entry
+      c = byte(i)
+    else
+      c = get(filebank,base+i)
+    end
+    store(8+(page>>3),((page & 7)<<13)+i,c)
+  end
+  store(8+(page>>3),((page & 7)<<13)+n,0)
+end
+
+proc compile(run)
+  if !mounted
+    notify("Waiting for system disk")
+    return
+  end
+  menu = 0
+  build_ok = 0
+  built = 0
+  worked = 0
+  compile_run = run
+  task = 1
+  if !run
+    focus(forge)
+  end
+end
+
+proc switch_task()
+  var i,num
+  message = 0
+  reboot = task
+  task = 0
+  if reboot = 1
+    stage(current,1,1)
+    num = 1
+    for i = 1 to 8
+      if (bytes[i] != 0) & (current != i)
+        num = num+1
+        stage(i,num,0)
+      end
+    end
+    store(8,0,num)
+  end
+  out(8192+reboot)
+  halt()
+end
+
+proc resume()
+  if reboot = 1
+    if port(10)
+      invalidate()
+      notify("Build cancelled")
+      reboot = 0
+      focus(editor)
+      return
+    end
+    words = get(39,0)
+    variables = get(39,1)
+    diagnostic = get(39,2)
+    bad_file = log_page[get(39,3)]
+    bad_line = get(39,4)
+    tokens = get(39,5)
+    built = 1
+    if !diagnostic & (words > 0)
+      build_ok = 1
+      if compile_run
+        task = 2
+      else
+        notify("Build complete")
+      end
+    else
+      if (bad_file = current) & (bad_line != 0)
+        go_line(bad_line-1,0)
+        anchor = caret
+        follow()
+      end
+      focus(forge)
+    end
+  elseif reboot = 2
+    result = port(5)
+    have_result = port(9)
+    interrupted = port(10)
+    worked = 1
+    if interrupted
+      focus(editor)
+      notify("Program stopped")
+    else
+      focus(forge)
+    end
+  end
+  reboot = 0
+  down = 0
+  old = 0
+  drag = 0
+  menu = 0
+end
+
+proc explain(v)
+  if v = 4
+    return "String needs a closing quote"
+  elseif v = 6
+    return "Include file not found"
+  elseif v = 8
+    return "Invalid number"
+  elseif v = 9
+    return "Check syntax and punctuation"
+  elseif v = 10
+    return "Expected an identifier"
+  elseif v = 13
+    return "Unknown variable"
+  elseif v = 18
+    return "Name already used"
+  elseif v = 19
+    return "Out of local RAM"
+  elseif v = 20
+    return "Missing end"
+  elseif v = 21
+    return "Invalid procedure name"
+  elseif v = 23
+    return "Expected const, var or proc"
+  elseif v = 24
+    return "Expected proc main()"
+  elseif v = 27
+    return "Wrong argument count"
+  elseif v = 28
+    return "Unknown procedure"
+  elseif v = 29
+    return "Expected an expression"
+  elseif v = 35
+    return "Expected a call"
+  end
+  return "See the Forge manual"
+end
+
+proc draw_forge()
+  icon(wx+2,wy+2,ink,2)
+  label(wx+7,wy+2,ink,"Forge   /   Glimmer compiler")
+  name_at(wx+7,wy+3,muted,current)
+  fill(wx+2,wy+5,ww-4,7,dark+32)
+  if !built
+    label(wx+4,wy+6,dark,"Ready to compile the editor buffer.")
+  elseif diagnostic
+    label(wx+4,wy+6,0x2e00,"Error")
+    digits(wx+10,wy+6,0x2e00,diagnostic,2)
+    name_at(wx+14,wy+6,dark,bad_file)
+    label(wx+4,wy+8,dark,"Line")
+    digits(wx+9,wy+8,dark,bad_line,3)
+    label(wx+4,wy+10,dark,explain(diagnostic))
+  else
+    label(wx+4,wy+6,0x2800,"Program")
+    digits(wx+15,wy+6,dark,words,5)
+    label(wx+21,wy+6,dark,"of 16384 words")
+    label(wx+4,wy+7,0x2800,"Local RAM")
+    digits(wx+16,wy+7,dark,variables,4)
+    label(wx+21,wy+7,dark,"of  4096 words")
+    if worked
+      if interrupted
+        label(wx+4,wy+10,dark,"Program stopped")
+      elseif have_result
+        label(wx+4,wy+10,0x2e00,"OUT")
+        digits(wx+10,wy+10,dark,result,5)
+        hex(wx+18,wy+10,dark,result)
+        label(wx+23,wy+10,dark,"hex")
+      else
+        label(wx+4,wy+10,dark,"Program finished")
+      end
+    elseif build_ok
+      label(wx+4,wy+10,0x2e00,"Built on G16. Ready to run.")
+    else
+      label(wx+4,wy+10,dark,"Source changed. Rebuild to run.")
+    end
+  end
+  action(wx+2,wy+13,9,"Edit")
+  action(wx+13,wy+13,12,"Build F6")
+  action(wx+27,wy+13,12,"Run   F5")
+end

@@ -46,6 +46,9 @@ def bootstrap():
         raise AssertionError("Bootstrap output was not byte-identical")
     game = ROOT/"software/boot.gl"
     compare("Sundiver + Beacon",compile_file(game),native(second,game,BUILD/"boot.native.hex"))
+    for name,entry in (("loader","firmware/loader.gl"),("desktop","desktop/main.gl")):
+        path=ROOT/entry
+        compare(name,compile_file(path),native(second,path,BUILD/(name+".native.hex")))
     return second
 
 

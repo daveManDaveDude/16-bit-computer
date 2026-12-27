@@ -1,0 +1,396 @@
+# Window manager. The first element of queue always owns keyboard focus.
+var dock[8], names[8], actions[32], nitems[6], menux[6]
+var hover
+
+proc configure()
+  setup(filer,3,4,36,22,"System disc")
+  setup(editor,28,6,66,26,"Editor")
+  setup(forge,68,14,43,15,"Forge")
+  setup(prefs,52,8,44,19,"Control panel")
+  setup(monitor,67,5,49,22,"Memory")
+  setup(guide,36,5,54,22,"Guide")
+  setup(calc,87,7,25,16,"Calculator")
+  caption[game] = "Sundiver"
+  dock[0] = filer
+  dock[1] = editor
+  dock[2] = forge
+  dock[3] = game
+  dock[4] = prefs
+  dock[5] = monitor
+  dock[6] = guide
+  dock[7] = calc
+  names[0] = "Disc"
+  names[1] = "Editor"
+  names[2] = "Forge"
+  names[3] = "Sundiver"
+  names[4] = "Control"
+  names[5] = "Memory"
+  names[6] = "Guide"
+  names[7] = "Calculator"
+  menux[1] = 13
+  menux[2] = 21
+  menux[3] = 29
+  menux[4] = 38
+  menux[5] = 49
+  nitems[1] = 5
+  nitems[2] = 9
+  nitems[3] = 3
+  nitems[4] = 8
+  nitems[5] = 3
+  actions[0] = "New         Ctrl+N"
+  actions[1] = "Open        Ctrl+O"
+  actions[2] = "Save        Ctrl+S"
+  actions[3] = "Save as..."
+  actions[4] = "Close       Ctrl+W"
+  actions[5] = "Undo        Ctrl+Z"
+  actions[6] = "Cut         Ctrl+X"
+  actions[7] = "Copy        Ctrl+C"
+  actions[8] = "Paste       Ctrl+V"
+  actions[9] = "Select all  Ctrl+A"
+  actions[16] = "Redo        Ctrl+Y"
+  actions[17] = "Find        Ctrl+F"
+  actions[18] = "Find next       F3"
+  actions[19] = "Go to line  Ctrl+G"
+  actions[10] = "Build           F6"
+  actions[11] = "Build and run   F5"
+  actions[12] = "Show output"
+  actions[13] = "Quick guide     F1"
+  actions[14] = "Memory monitor"
+  actions[15] = "Control panel"
+  bank = -1
+  focus(filer)
+  focus(editor)
+end
+
+proc launch(id)
+  menu = 0
+  if id = game
+    if mounted
+      task = 3
+    else
+      notify("Waiting for system disk")
+    end
+  elseif id
+    focus(id)
+  end
+end
+
+proc choose(i)
+  var keycode
+  if (menu = 2) & (i >= 5)
+    focus(editor)
+    if i = 5
+      type_key(21)
+    elseif i = 6
+      prompt(4)
+    elseif i = 7
+      find(0)
+    else
+      prompt(5)
+    end
+    return
+  end
+  if menu = 4
+    launch(dock[i])
+    return
+  end
+  if menu = 5
+    i = i+13
+  else
+    i = i+(menu-1)*5
+  end
+  menu = 0
+  if i = 0
+    replace(0)
+  elseif i = 1
+    focus(filer)
+  elseif i = 2
+    focus(editor)
+    save()
+  elseif i = 3
+    focus(editor)
+    save_as()
+  elseif i = 4
+    if front
+      hide(front)
+    end
+  elseif i < 10
+    focus(editor)
+    keycode = 26
+    if i = 6
+      keycode = 24
+    elseif i = 7
+      keycode = 17
+    elseif i = 8
+      keycode = 22
+    elseif i = 9
+      keycode = 16
+    end
+    type_key(keycode)
+  elseif i <= 11
+    compile(i = 11)
+  elseif i = 12
+    focus(forge)
+  elseif i = 13
+    focus(guide)
+  elseif i = 14
+    focus(monitor)
+  else
+    focus(prefs)
+  end
+end
+
+proc menu_at()
+  var j
+  if mx < 13
+    return 4
+  end
+  for j = 1 to 4
+    if mx < menux[j+1]
+      return j
+    end
+  end
+  if mx < 57
+    return 5
+  end
+  return 0
+end
+
+proc keyboard()
+  if key = 27
+    if (front = monitor) & (entered > 0)
+      entered = 0
+    elseif menu
+      menu = 0
+    elseif front
+      hide(front)
+    end
+  elseif key = 10
+    prompt(4)
+  elseif key = 28
+    find(shift)
+  elseif key = 29
+    prompt(5)
+  elseif key = 19
+    focus(editor)
+    save()
+  elseif key = 14
+    replace(0)
+  elseif key = 15
+    focus(filer)
+  elseif key = 23
+    if front
+      hide(front)
+    end
+  elseif key = 25
+    settings = settings ^ 32
+    follow()
+  elseif key = 12
+    compile(1)
+  elseif key = 18
+    compile(0)
+  elseif key = 20
+    launch(guide)
+  elseif front = editor
+    menu = 0
+    type_key(key)
+  elseif front = calc
+    calc_key(key)
+  elseif front = filer
+    if (key = 3) | (key = 4)
+      selected_file = bound(selected_file+((key-3)<<1)-1,1,bound(file_count,1,8))
+    elseif (key = 13) & (selected_file != 0)
+      replace(selected_file)
+    end
+  elseif front = monitor
+    monitor_key(key)
+  end
+end
+
+proc window_click(id)
+  var i,j
+  focus(id)
+  if ty = 0
+    if (tx = 0) | (tx = ww-1) | (tx = ww-3)
+      hide(id)
+    elseif tx = ww-2
+      if id = editor
+        zoom()
+      elseif queue[1]
+        j = 1
+        while (j < count) & (queue[j] != 0)
+          queue[j-1] = queue[j]
+          j = j+1
+        end
+        queue[j-1] = id
+        front = queue[0]
+      end
+    elseif !zoomed | (id != editor)
+      drag = 1
+      dx = tx
+      dy = ty
+    end
+  elseif id = filer
+    file_input()
+  elseif id = editor
+    editor_input()
+  elseif id = prefs
+    prefs_input()
+  elseif id = forge
+    if ty = 13
+      if tx < 12
+        focus(editor)
+      elseif tx < 26
+        compile(0)
+      elseif build_ok
+        task = 2
+      else
+        compile(1)
+      end
+    end
+  elseif id = monitor
+    if ty = 7
+      if (tx >= 3) & (tx < 10)
+        change_bank(0)
+      elseif (tx >= 11) & (tx < 16)
+        change_bank(-1)
+      elseif (tx >= 17) & (tx < 22)
+        change_bank(1)
+      elseif (tx >= 37) & (tx < 46)
+        monitor_key(13)
+      end
+    elseif (ty = 20) & (tx < 20)
+      page_system(1-((tx < 12)<<1))
+    end
+  elseif (id = guide) & (ty = 20)
+    if tx < 16
+      focus(editor)
+    elseif tx < 30
+      focus(forge)
+    else
+      launch(game)
+    end
+  elseif (id = calc) & (ty >= 6) & (ty <= 12) & !(ty & 1) & (tx >= 3) & (tx < 23)
+    if ((tx-3)%5) < 4
+      calc_key(calc_button(((ty-6)<<1)+(tx-3)/5))
+    end
+  end
+end
+
+proc dragging()
+  coords(front)
+  if drag = 1
+    xpos[front] = bound(mx-dx,0,127-ww)
+    ypos[front] = bound(my-dy,1,35-wh)
+  elseif drag = 2
+    ty = bound(ty,2,wh-3)
+    text_click()
+  elseif drag = 3
+    wide[editor] = bound(tx+1,61,127-wx)
+    tall[editor] = bound(ty+1,12,35-wy)
+    follow()
+  elseif drag = 4
+    top = bound((bound(ty-3,0,wh-4)*(last+1))/(wh-4),0,last)
+  end
+end
+
+proc events()
+  var i,id
+  frame = ticks()
+  if (frame-expires) >= 0
+    message = 0
+  end
+  if !mounted
+    if port(4)
+      settings = port(11)
+      mount()
+    end
+  end
+  now = port(7)
+  connected = port(12)
+  mx = port(1)
+  my = port(2)
+  if mx >= 0
+    mx = mx/10
+    my = my/18
+  end
+  down = keys() & 255
+  edge = down & ~old
+  old = down
+  ch = port(3)
+  key = ch & 127
+  shift = ch & 128
+  wheel = ((edge>>1) & 1)-(edge & 1)
+  hover = -1
+  if (my >= toolbar) & (my < 39) & (mx >= 1) & (mx < 105)
+    hover = (mx-1)/13
+  end
+  if !(down & 128) & (drag != 0)
+    if (mx >= 0) & !modal
+      dragging()
+    end
+    drag = 0
+  end
+  if modal
+    modal_input()
+    return
+  end
+  if key
+    keyboard()
+    return
+  end
+  if drag
+    dragging()
+    return
+  end
+  if edge & 32
+    menu = 4
+    popx = bound(mx,0,105)
+    popy = bound(my,1,26)
+    return
+  end
+  if (my = 0) & (mx >= 0) & ((menu != 0) | ((edge & 128) != 0))
+    menu = menu_at()
+    popx = menux[menu]
+    popy = 1
+    return
+  end
+  if menu
+    if edge & 128
+      if within(popx,popy,22,nitems[menu])
+        choose(my-popy)
+      else
+        menu = 0
+      end
+    end
+    return
+  end
+  if wheel
+    if front = editor
+      top = bound(top+wheel*3,0,last)
+    elseif front = monitor
+      page_system(wheel)
+    end
+  end
+  if edge & 128
+    if hover >= 0
+      launch(dock[hover])
+      return
+    end
+    if my = 39
+      launch(guide)
+      return
+    end
+    for i = 0 to count-1
+      id = queue[i]
+      if !id
+        break
+      end
+      coords(id)
+      if within(wx,wy,ww,wh)
+        window_click(id)
+        return
+      end
+    end
+  end
+end

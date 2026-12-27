@@ -1,0 +1,19 @@
+Beacon 2   /   Desktop notes
+
+Click a file in the disc window to open it.
+Drag a title bar to move a window. Use the square to
+fill the screen with the editor. Drag its lower right
+corner to resize it. Click an icon to bring an app back.
+
+File > Save as creates a new document.
+The system disc holds eight files. Use .gl for a Glimmer
+program and .txt for notes. A document holds up to
+8159 ASCII characters and 512 lines.
+
+F6 builds the current text. F5 builds and runs.
+Include a second file with a line like this
+  include "Math.gl"
+
+Esc hides a window. F12 leaves a running program.
+Sundiver takes you to the original cartridge. Press Esc
+there for Orbit BASIC. F12 brings back Beacon 2.

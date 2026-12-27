@@ -1,0 +1,287 @@
+# Accessories share the supervisor's cooperative event loop.
+var bank, address, answer, total, operator, replace_number, zero_div
+
+proc preference(x,y,bit,txt)
+  at(x,y)
+  if settings & bit
+    put(213)
+  else
+    put(212)
+  end
+  label(x+2,y,ink,txt)
+end
+
+proc draw_prefs()
+  var i,x,c
+  label(wx+3,wy+2,ink,"Desktop colours")
+  for i = 0 to 2
+    x = wx+3+i*13
+    c = shade
+    if (settings & 3) = i
+      c = strong
+    end
+    fill(x,wy+4,12,1,c+32)
+    if i = 0
+      label(x+2,wy+4,c,"Harbour")
+    elseif i = 1
+      label(x+2,wy+4,c,"Lagoon")
+    else
+      label(x+2,wy+4,c,"Copper")
+    end
+  end
+  fill(wx+3,wy+6,38,1,0xa800+2)
+  preference(wx+3,wy+8,4,"Plain backdrop")
+  preference(wx+3,wy+10,16,"Large pointer")
+  preference(wx+23,wy+10,32,"Large text   F2")
+  preference(wx+3,wy+12,8,"Mute effects")
+  action(wx+25,wy+12,13,"Test sound")
+  fill(wx+3,wy+14,38,1,0xa800+2)
+  label(wx+3,wy+15,muted,"1280 x 720   60 Hz     HDMI stereo")
+  action(wx+3,wy+17,10,"Reset")
+  action(wx+30,wy+17,10,"Done")
+end
+
+proc prefs_input()
+  if (ty = 4) & (tx >= 3) & (tx < 42)
+    settings = (settings & 60) | ((tx-3)/13)
+  elseif (ty = 10) & (tx >= 23) & (tx < 40)
+    settings = settings ^ 32
+    follow()
+  elseif (tx >= 3) & (tx < 23)
+    if ty = 8
+      settings = settings ^ 4
+    elseif ty = 10
+      settings = settings ^ 16
+    elseif ty = 12
+      settings = settings ^ 8
+    elseif (ty = 17) & (tx < 13)
+      settings = 0
+      follow()
+    end
+  elseif (ty = 12) & (tx >= 25) & (tx < 38)
+    if settings & 8
+      notify("Effects muted")
+    else
+      sfx(7)
+    end
+  elseif (ty = 17) & (tx >= 30)
+    hide(prefs)
+  end
+end
+
+proc draw_system()
+  var i,y,v,a
+  icon(wx+3,wy+2,ink,5)
+  label(wx+8,wy+2,ink,"Genesis 16    /    Tang Nano 20K")
+  label(wx+8,wy+3,muted,"27 MHz    8 KiB local    8 MiB SDRAM")
+  if port(8)
+    label(wx+3,wy+5,0xac00,"SDRAM test failed")
+  else
+    label(wx+3,wy+5,ink,"RAM check passed    2,097,152 x 32 bits")
+  end
+  action(wx+3,wy+7,7,"Local")
+  action(wx+11,wy+7,5," - ")
+  action(wx+17,wy+7,5," + ")
+  if bank < 0
+    label(wx+25,wy+7,ink,"Local RAM")
+  else
+    label(wx+25,wy+7,ink,"Bank")
+    hex(wx+30,wy+7,ink,bank)
+  end
+  label(wx+37,wy+7,ink,"Go $")
+  if entered
+    hex(wx+41,wy+7,strong,jump)
+  else
+    label(wx+41,wy+7,sheet,"____")
+  end
+  fill(wx+3,wy+9,43,10,dark+32)
+  label(wx+5,wy+9,0x2800,"Addr   Data   Binary")
+  for i = 0 to 7
+    y = wy+10+i
+    a = address+i
+    if bank < 0
+      v = peek(a)
+    else
+      v = get(bank,a)
+    end
+    if highlight & (a = watch_address)
+      hex(wx+5,y,selected,a)
+    else
+      hex(wx+5,y,dark,a)
+    end
+    hex(wx+12,y,0x2e00,v)
+    at(wx+19,y)
+    for a = 15 to 0 step -1
+      if v & (1<<a)
+        put(0x2f00+49)
+      else
+        put(0x2800+48)
+      end
+      if !(a & 3)
+        put(dark+32)
+      end
+    end
+  end
+  action(wx+3,wy+20,8,"Prev")
+  action(wx+12,wy+20,8,"Next")
+  label(wx+23,wy+20,muted,"Type hex, then Enter")
+end
+
+proc page_system(delta)
+  entered = 0
+  highlight = 0
+  address = address+(delta<<3)
+  if bank < 0
+    address = address & 4095
+  end
+end
+
+proc calc_key(v)
+  if (v = 67) | (v = 99)
+    answer = 0
+    total = 0
+    operator = 0
+    zero_div = 0
+  elseif (v >= 48) & (v <= 57)
+    if replace_number | zero_div
+      answer = 0
+      replace_number = 0
+      zero_div = 0
+    end
+    answer = answer*10+v-48
+  elseif v = 8
+    answer = answer/10
+  elseif (v = 43) | (v = 45) | (v = 42) | (v = 47) | (v = 13) | (v = 61)
+    if (!replace_number) | (v = 61) | (v = 13)
+      if operator = 43
+        answer = total+answer
+      elseif operator = 45
+        answer = total-answer
+      elseif operator = 42
+        answer = total*answer
+      elseif operator = 47
+        zero_div = !answer
+        answer = total/answer
+      end
+    end
+    total = answer
+    operator = v
+    if (v = 13) | (v = 61)
+      operator = 0
+    end
+    replace_number = 1
+  end
+end
+
+proc calc_button(i)
+  return read("789/456*123-C0=+"+i)
+end
+
+proc draw_calc()
+  var i,x,y,c
+  fill(wx+2,wy+2,21,3,dark+32)
+  if zero_div
+    label(wx+4,wy+3,0x2e00,"Divide by zero")
+  else
+    digits(wx+4,wy+3,dark,answer,5)
+    label(wx+13,wy+3,0x2800,"$")
+    hex(wx+14,wy+3,0x2800,answer)
+    if operator
+      at(wx+20,wy+3)
+      put(0x2e00+operator)
+    end
+  end
+  for i = 0 to 15
+    x = wx+3+(i & 3)*5
+    y = wy+6+((i>>2)<<1)
+    c = shade
+    if ((i & 3) = 3) | (i = 14)
+      c = strong
+    end
+    if within(x,y,4,1)
+      c = selected
+    end
+    fill(x,y,4,1,c+32)
+    at(x+1,y)
+    put(c+calc_button(i))
+  end
+  label(wx+3,wy+14,muted,"Unsigned    16 bit")
+end
+
+proc draw_help()
+  icon(wx+3,wy+2,ink,12)
+  label(wx+8,wy+2,ink,"Beacon 2   /   Quick guide")
+  label(wx+8,wy+3,muted,"A desktop written in Glimmer")
+  fill(wx+2,wy+5,ww-4,14,sheet+32)
+  label(wx+4,wy+6,accent,"Make a program")
+  label(wx+4,wy+7,sheet,"Open a file or type in the editor. F6 builds.")
+  label(wx+4,wy+8,sheet,"F5 builds and runs the current buffer.")
+  label(wx+4,wy+9,sheet,"F8 or F12 returns from a running program.")
+  label(wx+4,wy+11,accent,"Work with files")
+  label(wx+4,wy+12,sheet,"Ctrl+N new    Ctrl+O open    Ctrl+S save")
+  label(wx+4,wy+13,sheet,"Select with the mouse or Shift and arrows.")
+  label(wx+4,wy+14,sheet,"Ctrl+X cut   C copy   V paste   Z undo")
+  label(wx+4,wy+15,sheet,"Ctrl+F find   F3 next   Ctrl+G go to line")
+  label(wx+4,wy+16,accent,"Windows")
+  label(wx+4,wy+17,sheet,"Drag titles. F2 doubles the editor text.")
+  action(wx+3,wy+20,12,"Editor")
+  action(wx+17,wy+20,12,"Forge")
+  action(wx+31,wy+20,12,"Sundiver")
+end
+
+proc draw_window(id)
+  var c,j
+  coords(id)
+  fill(wx+1,wy+1,ww,wh,dark+32)
+  fill(wx,wy,ww,wh,ink+32)
+  fill(wx,wy+1,1,wh-1,0xaf00+18)
+  fill(wx+ww-1,wy+1,1,wh-1,0xa700+19)
+  fill(wx+1,wy+wh-1,ww-2,1,0xa700+3)
+  c = 0x2800
+  if raised
+    c = strong
+  end
+  fill(wx,wy,ww,1,c+32)
+  at(wx,wy)
+  put(closebox)
+  label(wx+2,wy,c,caption[id])
+  if id = editor
+    label(wx+9,wy,c,"/")
+    name_at(wx+11,wy,c,current)
+    if changed
+      at(wx+1,wy)
+      put(c+42)
+    end
+    j = 35
+  else
+    j = 17
+  end
+  if (ww-j) > 6
+    fill(wx+j,wy,ww-j-5,1,c+1)
+  end
+  at(wx+ww-3,wy)
+  put(hidebox)
+  if id = editor
+    put(zoombox)
+  else
+    put(depthbox)
+  end
+  put(closebox)
+  if id = filer
+    draw_files()
+  elseif id = editor
+    draw_editor()
+    at(wx+ww-1,wy+wh-1)
+    put(214)
+  elseif id = forge
+    draw_forge()
+  elseif id = prefs
+    draw_prefs()
+  elseif id = monitor
+    draw_system()
+  elseif id = guide
+    draw_help()
+  else
+    draw_calc()
+  end
+end

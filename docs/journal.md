@@ -578,3 +578,105 @@ without registering a proprietary tool licence.
   with a missing first page, an interrupted middle erase and a blank
   startup region. Each restored the original stream while preserving
   markers in the partial sector and at the end of the chip.
+
+### 27 December 2026 · An 8 MiB desktop
+
+* The cartridge had 8 KiB of work RAM. Reserving that for files,
+  compilation and a 720p screen would leave little room for programs.
+  Wrote a controller for the GW2AR's four-bank, 32-bit SDRAM. The
+  board now writes, checks and clears all 2,097,152 words before accepting
+  a mounted desktop. The boot flash and working SDRAM are separate
+  64-Mbit parts. [Sipeed specifications](https://wiki.sipeed.com/hardware/en/tang/tang-nano-20k/nano-20k.html)
+  and the [Gowin organisation table](https://cdn.gowinsemi.com.cn/DS226E.pdf#page=15)
+  give the capacities.
+* A 16-bit direct framebuffer would need more bandwidth for active
+  scanout alone than the entire peak memory bus at 27 MHz. Used two
+  128 × 40 pages of descriptors, native 10 × 18 text, an icon ROM,
+  hardware pointer and two alternating background scanlines. A
+  rectangle fill runs while G16 waits. F2 reuses the font at double
+  size by selecting its four quadrants.
+* Wrote the window manager, project disc, editor, build controls and
+  accessories in Glimmer. A gap buffer and a 513-entry line table keep
+  normal edits local. Early undo handling needed a separate record of
+  both sides of a replacement so a large paste could be undone in one
+  operation. Tested 1,250 mixed edits against ordinary strings, including
+  history branches. Added searches with a prefix table so a long string
+  of repeated characters takes a single pass.
+* The desktop, Forge, applications and cartridge take turns on the
+  same G16. A switch saves the 4,096 local words and reloads the code
+  store. An application gets 16 private SDRAM banks. A first version
+  of the browser model allowed a heap read to leak into the next
+  ordinary INPUT. Reading the highest address followed by INPUT again
+  now gives 4321 plus zero on the FPGA, in RTL and in the simulator.
+* Building Memory exposed a seed compiler inconsistency. It accepted
+  `step` as a parameter whereas Forge recognised a reserved word.
+  Renamed that parameter and made the seed reject the same keywords.
+  Forge compiled the eight desktop sources on the attached Tang.
+  All 13,297 output words matched, from 14,811 tokens. The supervisor
+  uses 1,394 local words. The two-pass bootstrap produced identical
+  5,517-word compilers and the same 467-word loader and desktop binaries.
+
+### 27 December 2026 · Tracking down a blank television
+
+* Image 3855 produced the expected internal desktop picture but HDMI 2
+  remained black, including in video-only mode. Returning to the original
+  D863 cartridge restored the game. The failing layout used BUFG1 and
+  a different divider spine. Compared the routed nets with D863, pinned
+  BUFG0 and the divider site, then checked all four clock branches after
+  routing. B550 showed a steady lighthouse on the TV with audio enabled.
+  The test identifies a working routing arrangement. It cannot isolate
+  the electrical cause of the failed layout.
+* A rotate-and-XOR picture signature cancelled groups of repeated game
+  scanlines. Replaced it with a 32-bit feedback shift over the final RGB
+  values. An intermittent USB read of an old local word was a separate
+  problem. CPU stalls can hold phase two for many cycles. Holding the
+  operand once lets the synchronous RAM port serve the inspector during
+  that wait. Delayed the snapshot until the read could complete.
+* Routed A8A6 at 8,199 LUT4s, 6,180 flip-flops and 45 of 46 block RAMs.
+  The final estimates were 103.52 MHz for the 74.25 MHz video clock
+  and 88.69 MHz for the 27 MHz system domain. The original D863 and
+  BDD7 images rebuilt byte for byte. A8A6 was loaded into temporary
+  SRAM only. The installed D863 startup flash stayed in place.
+* On the physical board the fixed-clock desktop signature was `1667cd35`,
+  then `f0ed3d04` with F2 and `4243ec7e` with the large editor maximised.
+  All three matched the simulator. The physical integration run sent
+  278 UART reports with no rejects. Find, line navigation, a save and
+  reopen, reconnect, compiler diagnostics, address `3FFFFF`, cancellation
+  of a loop without SHOW, an animated sprite, preferences and a round
+  trip through Sundiver passed. The event register saw the test chime
+  and the launch effect. Audible sound at a TV remains a separate check.
+* Added an independent receiver around the board top. Its first USB
+  read took the low 640 bits of a 768-bit scan, including the legacy
+  probe. Corrected the offset. Its first 42-field build timeout also
+  expired during a legitimate task switch. The Sum result appeared
+  45 fields after its source at 60 Hz, including the 6 MiB compiler and
+  2 MiB application clears. The test now allows 80 fields, then requires
+  the exact expected pixels.
+* The receiver completed a cold memory sweep, 1,963 verified mount
+  sectors and 232 scans. It decoded 213,811,200 active pixels, 178,331
+  HDMI packets and 185,600 stereo samples. Thirteen complete reference
+  pictures matched, including consecutive Flight frames, Sundiver and
+  both returns. Separate tests compared 393,345 retirements, eight
+  local and display memory snapshots and all of SDRAM, plus 228,356
+  instructions through the NAND and delayed NAND models.
+* A stale or changed PC folder can block reconnecting. Added a
+  read-only rescue path that validates the running supervisor and
+  reads both halves of the editor gap twice. Tested the live reader
+  against Flight and tested suspended copies and filename collisions
+  with isolated fixtures.
+* The first Flight example could leave the visible screen if an arrow
+  stayed down. Held each direction for 180 frames in the simulator and
+  checked both limits. Used Go to Line and Save on the attached Tang to
+  install those two changes in the untouched sample. The four mounted
+  examples, four PC files and release copies agreed on readback. After
+  the temporary save message cleared the online picture again matched
+  `1667cd35`.
+* A missing development tool could enter the hardware test's cleanup
+  path before its first upload. Moved checks of the tools and disc ahead
+  of the upload. A failed USB connection now leaves the session alone.
+  A UART failure after loading still restores the desktop. Added tests
+  for both cases and for conflicting status and load flags.
+* Rebuilt all three FPGA images from the same inputs. All three hashes
+  matched the tested binaries. Extracted the portable archive into a
+  path with spaces, supplied the external CAD tool location, verified
+  the 247 checksums and reproduced the ZIP byte for byte.

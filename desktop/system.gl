@@ -1,0 +1,243 @@
+# Beacon 2.  G16 supervisor ports and the 128 x 40 character blitter.
+# 0..15 read the input latches. 0x1000..103f select a bank of SDRAM.
+const filer = 1
+const editor = 2
+const forge = 3
+const prefs = 4
+const monitor = 5
+const guide = 6
+const calc = 7
+const game = 8
+const count = 7
+const filebank = 2
+const doc = 3
+const maxtext = 8159
+const toolbar = 36
+const sheet = 0xb100
+const ink = 0xa100
+const muted = 0xa700
+const shade = 0x9100
+const strong = 0x3f00
+const light = 0x2f00
+const amber = 0x2e00
+const dark = 0x2f00
+const accent = 0xb400
+const selected = 0x5100
+const subtle = 0xb700
+const button = 0x9f00
+const closebox = 206
+const hidebox = 207
+const zoombox = 208
+const depthbox = 209
+var warm, settings, now, reboot, connected
+var mx, my, down, edge, old, ch, wheel
+var message, expires, menu, popx, popy, modal, deferred
+var queue[8], xpos[8], ypos[8], wide[8], tall[8]
+var caption[9], front, drag, dx, dy, zoomed, oldx, oldy
+var wx, wy, ww, wh, tx, ty, raised, frame
+
+proc port(cmd)
+  out(cmd)
+  return input()
+end
+
+proc get(bank,offset)
+  out(4096+bank)
+  out(offset)
+  return input()
+end
+
+proc store(bank,offset,val)
+  out(4096+bank)
+  out(offset)
+  out(val)
+end
+
+proc bound(n,lo,hi)
+  if n < lo
+    return lo
+  end
+  if n > hi
+    return hi
+  end
+  return n
+end
+
+proc within(x,y,w,h)
+  return (mx >= x) & (my >= y) & (mx < x+w) & (my < y+h)
+end
+
+proc at(x,y)
+  out(32768+(y<<7)+x)
+end
+
+proc fill(x,y,w,h,tile)
+  at(x,y)
+  out(40960+((h-1)<<7)+w-1)
+  put(tile)
+end
+
+proc label(x,y,colour,s)
+  var c
+  at(x,y)
+  c = read(s)
+  while c
+    put(colour+c)
+    s = s+1
+    c = read(s)
+  end
+end
+
+proc digits(x,y,colour,n,k)
+  var i, buf[5]
+  for i = 0 to k-1
+    buf[i] = n%10
+    n = n/10
+  end
+  at(x,y)
+  for i = k-1 to 0 step -1
+    put(colour+48+buf[i])
+  end
+end
+
+proc hex(x,y,colour,n)
+  var d,i
+  at(x,y)
+  for i = 12 to 0 step -4
+    d = (n >> i) & 15
+    if d > 9
+      d = d+7
+    end
+    put(colour+48+d)
+  end
+end
+
+proc icon(x,y,base,n)
+  var v
+  v = 128+base+n*6
+  at(x,y)
+  put(v)
+  put(v+1)
+  put(v+2)
+  at(x,y+1)
+  put(v+3)
+  put(v+4)
+  put(v+5)
+end
+
+proc action(x,y,w,txt)
+  var col
+  col = shade
+  if within(x,y,w,1)
+    col = strong
+  end
+  fill(x,y,w,1,col+32)
+  label(x+1,y,col,txt)
+end
+
+proc notify(s)
+  message = s
+  expires = frame+200
+end
+
+proc setup(id,x,y,w,h,name)
+  xpos[id] = x
+  ypos[id] = y
+  wide[id] = w
+  tall[id] = h
+  caption[id] = name
+end
+
+proc hide(id)
+  var i,j
+  j = 0
+  for i = 0 to count-1
+    if queue[i] != id
+      queue[j] = queue[i]
+      j = j+1
+    end
+  end
+  queue[count-1] = 0
+  front = queue[0]
+end
+
+proc focus(id)
+  var i
+  hide(id)
+  for i = count-1 to 1 step -1
+    queue[i] = queue[i-1]
+  end
+  queue[0] = id
+  front = id
+  menu = 0
+end
+
+proc coords(id)
+  wx = xpos[id]
+  wy = ypos[id]
+  ww = wide[id]
+  wh = tall[id]
+  tx = mx-wx
+  ty = my-wy
+  raised = id = front
+end
+
+# The viewer shows eight 16-bit words aligned to an eight-word boundary.
+# A jump highlights the requested word even when it is the last in RAM.
+var jump, entered, highlight, watch_address
+
+proc change_bank(direction)
+  if !direction
+    bank = -1
+  elseif bank < 0
+    bank = (direction>>15)*63
+  else
+    bank = (bank+direction) & 63
+  end
+  address = 0
+  entered = 0
+  highlight = 0
+end
+
+proc monitor_key(k)
+  if (k = 1) | (k = 2)
+    change_bank(((k-1)<<1)-1)
+  elseif (k = 3) | (k = 4)
+    page_system(((k-3)<<1)-1)
+  elseif (k = 5) | (k = 6)
+    page_system(((k-5)<<4)-8)
+  elseif (k = 7) | (k = 11)
+    address = 0
+    page_system(-(k = 11))
+  elseif (k = 76) | (k = 108)
+    change_bank(0)
+  elseif (k = 8) & (entered > 0)
+    jump = jump>>4
+    entered = entered-1
+  elseif (k = 13) & (entered > 0)
+    if (bank < 0) & ((jump>>12) != 0)
+      notify("Local memory ends at $0FFF")
+    else
+      message = 0
+      watch_address = jump
+      highlight = 1
+      address = jump & 65528
+    end
+    entered = 0
+  else
+    k = fold(k)
+    if (k >= 97) & (k <= 102)
+      k = k-87
+    elseif (k >= 48) & (k <= 57)
+      k = k-48
+    else
+      return
+    end
+    if (entered = 4) | !entered
+      jump = 0
+      entered = 0
+    end
+    jump = (jump<<4)+k
+    entered = entered+1
+  end
+end

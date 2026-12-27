@@ -63,5 +63,7 @@ def bundle(directory=None, *, release_files=None):
 
 
 if __name__=="__main__":
+    from .desktop import bundle as desktop_bundle
     cartridge()
     bundle()
+    desktop_bundle()

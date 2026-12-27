@@ -1,0 +1,21 @@
+# Flight / a first Glimmer program
+# Change speed, then press F5. F12 returns here.
+
+const speed = 2
+var x, y
+
+proc main()
+  x = 0
+  y = 78
+  while 1
+    x = (x + speed) % 320
+    if keys() & 1
+      y = y - (y > 0)
+    elseif keys() & 2
+      y = y + (y < 164)
+    end
+    put(x)
+    put(256 + y)
+    show()
+  end
+end

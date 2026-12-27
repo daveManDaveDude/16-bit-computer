@@ -5,6 +5,18 @@ cable that powers and programs the Tang carries both controls. Windows
 already handles your wired or wireless devices. The Tang renders its own
 mouse pointer, menus and application windows on HDMI.
 
+## Beacon 2 desktop
+
+Start **Beacon Desktop.cmd** for a new session. If you already see the
+lighthouse, open **Keyboard and Mouse.cmd** instead. Leave that window
+focused and press **F11** before switching to the TV input. Press **F2**
+for large editor text. The input window title shows the active PC folder.
+For another project, drop a folder onto the desktop launcher. Drop the
+same folder onto the input launcher when reconnecting. See the
+[desktop guide](desktop.md) for editing, building and saving.
+
+## Sundiver, Beacon 1.1 and Workshop
+
 1. Start the Tang with **D863** or **BDD7**. If you installed the [TV
    startup image](startup.md), just power it on.
 2. On Windows, close FPGA Controller and any serial terminal. Double-click
@@ -57,12 +69,14 @@ the two-button controls.
 The [onboard debugger](https://wiki.sipeed.com/hardware/en/tang/tang-nano-20k/nano-20k.html)
 has two channels. The [Windows bridge](../tools/desk.py) checks the
 Genesis signature on JTAG A and confirms a neutral report has reached
-the FPGA over UART B. It releases A after that handshake. All normal
+the FPGA over UART B. For Beacon 1.1 it releases A after that handshake.
+For Beacon 2 it keeps A open for the mounted folder and clock. All normal
 input travels one way over B at **115200 baud, 8 data bits, no parity,
 one stop bit, no flow control**. The PC sends no video.
 
 Only events in the focused window are forwarded. There are no global
-hooks. Ctrl and Alt shortcuts stay on the PC. The bridge sends a neutral
+hooks. Beacon 1.1 leaves Ctrl and Alt shortcuts on the PC. Beacon 2
+forwards recognised editing shortcuts such as Ctrl+S. The bridge sends a neutral
 report and drops pending local text when focus leaves. A 300 ms watchdog
 releases held controls if reports stop. For connection problems, close
 both controller windows, confirm USB data is available and run
@@ -106,6 +120,40 @@ The G16 sees the low position byte in KEYS bits 8–15 and the high byte in
 INPUT bits 8–15, sampled on the same swap. INPUT bit 7 toggles with each
 character. Firmware masks off the position when decoding text. Read the
 [port reference](architecture.md#input-and-debug-port) to inspect this.
+
+### Input report version 2
+
+The bridge checks the input version on channel A before sending a
+report. Beacon 2 uses `4702 534C` at the end of probe reply `5004`.
+It keeps the SLIP envelope and CRC from version 1. Six bytes precede
+the CRC. Here `x` and `y` are absolute positions in the 1280 × 720 raster.
+
+| Byte | Meaning |
+| --- | --- |
+| 0 | `0x60 \| (y >> 5)` |
+| 1 | Common buttons, including wheel pulses, middle, right and left |
+| 2 | Cartridge-only buttons for movement, launch, Nova and pause |
+| 3 | Seven-bit text or special code with Shift in the high bit |
+| 4 | Low eight bits of x |
+| 5 | Low five bits of y shifted left three, plus the high three bits of x |
+| 6 | CRC-8 |
+
+The sentinel pair (2047, 1023) hides the pointer. A left press requires
+a valid position. Arrow keys reach the editor as movement codes and
+the game as game-only bits. Ordinary printable ASCII keeps its case.
+Orbit maps its own character subset back to capitals. The bridge and
+[receiver](../rtl/beacon_io.v) preserve short press and release edges
+with their coordinates. The receiver queues eight button changes and
+64 characters. Character 31 is an out-of-band application stop. A
+switch clears pending input. The [desktop supervisor](../desktop/shell.gl)
+reads a stable input snapshot between page swaps.
+
+The [PC disc service](../tools/beacon.py) has its own worker so that
+verifying a file on channel A cannot hold a mouse release on channel B.
+A heartbeat supplies local hours and minutes. After three seconds
+without one the clock disappears and Beacon marks its disc offline.
+The [volume](../tools/volume.py) accepts only simple ASCII text files
+inside the chosen directory.
 
 ## With the PC off
 

@@ -9,20 +9,22 @@ archive digest. Other platforms can use a native suite via PATH or YOSYSHQ_ROOT.
 python -m tools.verify
 python -m tools.fpga genesis --seed 2
 python -m tools.fpga genesis-audio --seed 2
+python -m tools.fpga beacon --seed 2
 python -m tools.pack
 ```
 
-The first three steps can also be run as `python -m tools.verify --route`.
+The first four steps can also be run as `python -m tools.verify --route`.
 Add `--full` to run the two-generation compiler bootstrap and game build on
 the Python and RTL processors as well as the JavaScript instruction engine.
 The suite does not program a connected board. The package command checks
 every synthesis input against the manifest created by that build and compares
 the simulator ROM with the hardware initialization words. It recompiles
 the game, checks the artwork, demo and local document links, then reads
-back every compressed member. The ZIP includes the source tree and both
+back every compressed member. The ZIP includes the source tree and three FPGA
 images with their build manifests. D863 passed an HDMI 2 cold start with
-picture and effects. The new BDD7 Workshop route has build and simulation
-coverage. Use `python -m tools.gallery` to render captured
+picture and effects. BDD7 has build and simulation coverage. A8A6 has
+[physical desktop checks](#physical-desktop-check) and a separate full-board
+digital receiver. Use `python -m tools.gallery` to render captured
 frames from the recordings and `python -m tools.serve` for local development
 on 127.0.0.1 port 7616. The game needs no server when bundled.
 
@@ -51,6 +53,80 @@ on 127.0.0.1 port 7616. The game needs no server when bundled.
 | [Endurance](../tools/endurance.py) | Compare browser engines on every instruction, then both and RTL against the Python processor at every SHOW. |
 | [Desktop](../tests/desktop.js) | Feed staggered button gestures and keyboard characters. Verify task changes, a suspended game, BASIC programs, diagnostics, editing and worst-case display list length. |
 | [Game](../tests/gameplay.js) | A deterministic pilot reads the same state as the debugger. Only key masks change the game. Clear the first carrier and measure objects, instruction load and bonuses. |
+
+## Beacon 2 desktop
+
+A fresh checkout needs `python -m tools.web` first. From the release you
+can open either HTML file directly. To regenerate the desktop and run only
+its checks, use these commands.
+
+```sh
+python -m tools.desktop
+python -m unittest tests.test_beacon
+python -m tools.beacon_rtl --timed
+python -m tools.gallery --beacon
+```
+
+* [Input-only desktop tests](../tests/beacon.js) run Glimmer on the G16.
+  They compare 1,250 edits with independent strings, check undo, selection,
+  search, line limits, local disc conflicts and named virtual discs, build
+  multi-file programs, stop a loop without SHOW and rebuild all eight
+  desktop sources with Forge. NAND and delayed NAND execution also compare
+  against the instruction engine through the loader, mount, F2 and a click.
+* [System comparison](../tests/beacon_system_tb.v) uses [ISA vectors](../tests/beacon_cpu.js)
+  and variable memory and display latency. It checks PC, instruction, A,
+  X, SP, RP and task at every retirement, the complete text page and local
+  memory on each swap, then all 8 MiB of SDRAM. The sequence builds and
+  runs a program that accesses the last word and immediately reads the
+  ordinary input port. This bench abstracts SDRAM service time.
+* [SDRAM tests](../tests/sdram_tb.v) drive an independent [pin model](../tests/sdr_chip.v)
+  with the real controller. They cover all four banks, masked writes,
+  refresh, a shortened startup sweep, scratch clear and a deliberate bit
+  fault. The [host bench](../tests/host_tb.v) covers the mount ranges,
+  readback, clock timeout and stale save tickets. [Input](../tests/beacon_io_tb.v)
+  covers escaping, bad frames, a quick click, FIFO capacity, cancellation
+  and the 300 ms watchdog with a smaller timeout parameter.
+* [Desktop pixel tests](../tests/desktop_tb.v) compare every pixel of four
+  720p fields, including the large editor, a different palette and the
+  pointer at an edge. The backgrounds are fetched from the SDRAM chip
+  model with the 27 to 74.25 MHz clock ratio.
+* [Full board and digital HDMI](../tests/beacon_scanout.v) connects the
+  production Beacon top to the chip model. The only substitutions are
+  the clock source, the hard TAP boundary and the output pads. The
+  [receiver](../tests/beacon_link.cpp) runs a full cold RAM sweep,
+  mounts through the ER1 window, sends 8N1 serial reports and checks the
+  parallel inputs of all four serializers. It validates TMDS polarity,
+  the digital picture signature, control and guard intervals, packet
+  contents and PCM. Thirteen complete pictures must agree with independent
+  [browser renders](../tests/beacon_link.js) including the build result,
+  moving sprite, Sundiver and return. It cannot assess cable quality,
+  clock skew at the pads or a particular TV's tolerance.
+
+The full board check is optional. It needs Verilator, make and a C++
+compiler. Run `python -m tools.beacon_link` on Linux. With the pinned
+Windows tools and the Ubuntu WSL build environment, use
+`python -m tools.beacon_link --wsl Ubuntu-24.04`. This test never opens
+the physical USB channels.
+
+### Physical desktop check
+
+**Save work first.** Close both PC input windows. With the Tang connected,
+`python -m tools.beacon_test --sram --self-host` replaces the volatile
+session several times. It uses disposable folders for all test edits.
+It then mounts the regular folder on a fresh desktop. The check needs
+Python, Node, D2XX and a built image. No flash operations are used.
+The test checks the image, media, simulator and destination folder
+before the first upload. Only after loading a test image does it
+schedule the final reload. A preflight failure leaves the live session
+alone.
+
+The test compares the native supervisor binary word for word, checks
+three picture signatures with the clock fixed at 17:28, exercises Find,
+Go to Line, hex navigation, edit, save, reopen, reconnect, diagnostics,
+heap boundaries, a program with no SHOW, the control panel, cartridge
+and sound event registers. Confirm the final picture and audible chime
+on a TV. A passing digital test alone has missed an unsuitable clock
+route on this board.
 
 ## Endurance replay
 

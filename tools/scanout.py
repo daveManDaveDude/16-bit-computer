@@ -9,7 +9,7 @@ import time
 from .fpga import BUILD, ROOT, environment
 
 
-def compile_test(wsl, profile=None):
+def compile_model(wsl,top,directory,driver,sources):
     env = environment()
     prefix = []
     options = []
@@ -31,26 +31,31 @@ def compile_test(wsl, profile=None):
 
     def build(command, log):
         with (BUILD / log).open("wb") as out:
-            result = subprocess.run(command, cwd=ROOT, env=env, stdout=out, stderr=subprocess.STDOUT)
+            result = subprocess.run(command, cwd=ROOT, env=env, input=b'', stdout=out, stderr=subprocess.STDOUT)
         if result.returncode:
             print((BUILD / log).read_text(encoding="utf-8", errors="replace")[-3000:])
             raise SystemExit(f"{command[0]} failed. See build/{log}")
 
     print("Building the digital link test with Verilator", flush=True)
+    build([tool,"--cc","--top-module",top,"--Mdir",directory,
+           "--prefix","Vscanout","-Wno-fatal","--exe","../../tests/"+driver,
+           *sources],top+"-verilator.log")
+    build(prefix + ["make","-C",directory,"-f","Vscanout.mk","-j","3",
+                    *options,"OPT_FAST=-O3","Vscanout"],top+"-build.log")
+    return prefix+[directory+"/Vscanout"]
+
+
+def compile_test(wsl,profile=None):
     directory="build/scanout-audio" if profile else "build/scanout"
     extra=["-DGENESIS_AUDIO","-CFLAGS","-DCHECK_AUDIO","rtl/av.v","rtl/effects.v"] if profile else []
-    build([tool, "--cc", "--top-module", "scanout", "--Mdir", directory,
-           "--prefix", "Vscanout", "-Wno-fatal", "--exe", "../../tests/scanout.cpp",
-           *extra, "rtl/cpu.v", "rtl/system.v", "rtl/video.v", "rtl/display.v", "rtl/phy.v",
-           "tests/scanout.v"], "scanout-verilator.log")
-    build(prefix + ["make", "-C", directory, "-f", "Vscanout.mk", "-j", "3",
-                    *options, "OPT_FAST=-O3", "Vscanout"], "scanout-build.log")
+    receiver=compile_model(wsl,"scanout",directory,"scanout.cpp",[
+        *extra,"rtl/cpu.v","rtl/system.v","rtl/video.v","rtl/display.v","rtl/phy.v","tests/scanout.v"])
     args=[]
     if profile:
         from .hdmi import PROFILES
         subprocess.run(["node","tests/effects.js"],cwd=ROOT,check=True)
         args=[str(PROFILES[profile])]
-    return prefix + [directory+"/Vscanout",*args]
+    return receiver+args
 
 
 def producer(name, count):

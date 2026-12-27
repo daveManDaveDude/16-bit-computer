@@ -13,7 +13,7 @@ def check(*command):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--route",action="store_true",help="synthesize and route both Tang Nano 20K video variants")
+    ap.add_argument("--route",action="store_true",help="synthesize and route all three Tang Nano 20K images")
     ap.add_argument("--full",action="store_true",help="bootstrap Forge and build the game on Verilog too")
     ap.add_argument("--endurance",action="store_true",help="replay all 3,797 frames with full state checks")
     ap.add_argument("--timed",nargs="?",const=1,default=0,type=int,help="also verify propagation delays on every instruction, optionally with N processes")
@@ -23,6 +23,7 @@ def main():
     check(sys.executable,"-m","tools.bootstrap")
     for name in ("simulator","columns","rewind","desktop","pointer","gameplay","forge"):
         check("node",f"tests/{name}.js")
+    check(sys.executable,"-m","tools.beacon_rtl",*(["--timed"] if args.timed else []))
     check(sys.executable,"-m","unittest","discover","-v")
     check(sys.executable,"-m","tools.endurance",*([] if args.endurance else ["--limit","6"]),
           *(["--timed",str(args.timed)] if args.timed else []))
@@ -31,6 +32,7 @@ def main():
     if args.route:
         build("genesis",args.seed)
         build("genesis-audio",args.seed)
+        build("beacon",args.seed)
     print("All requested checks passed.")
 
 

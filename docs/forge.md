@@ -1,5 +1,21 @@
 # Forge · Glimmer written in Glimmer
 
+## Build from the Beacon 2 desktop
+
+Open **build/Beacon.html** or start **Beacon Desktop.cmd** on the Tang.
+Choose a file, then press **F6** to build or **F5** to build and run.
+Forge uses the active editor buffer as its entry file. The remaining
+mounted files are available to `include` under their exact names.
+Diagnostics identify the source and line. The compiled program can
+occupy all 16,384 G16 instruction words. Press **F8** to stop a program
+and restore the session. See the [desktop guide](desktop.md).
+
+The same 5,517-word Forge image runs on this computer and in Workshop.
+Beacon 2 uses an on-board SDRAM workspace. The PC supplies the initial
+media, then the supervisor stages source and the hardware maps Forge's
+page requests directly to SDRAM. The G16 compiles and launches the
+binary without sending source to a PC compiler.
+
 ## Make a cartridge
 
 Open **build/Genesis.html** and choose **Studio**. The editor pauses the

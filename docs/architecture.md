@@ -10,7 +10,7 @@ are no flags or interrupts. Branches observe A. All pointers wrap at their
 width. Code must balance stack use. A soft reset zeros the pointers, so
 old slots are unreachable to well-formed programs.
 
-The physical ROM is sized to the next power of two. Reads beyond it within
+In the cartridge images the physical ROM is sized to the next power of two. Reads beyond it within
 the 16K-word space produce HALT. Work RAM is 4,096 words. Boot scrubs RAM
 before the first fetch. The FPGA fetches, selects a synchronous operand and
 retires on three 27 MHz clocks. SHOW can stretch retirement until the video
@@ -161,6 +161,103 @@ Stale IDs are ignored and bad checks trigger a fresh request. HALT flushes
 dirty sectors before the adapter reports completion. Sector checks are
 16-bit transfer diagnostics. Generated ROMs are compared word for word.
 See [workshop.v](../rtl/workshop.v) and [the protocol](forge.md).
+
+## Beacon 2 memory and task switching
+
+The [desktop image](../rtl/beacon.v) adds a 16K-word writable instruction
+store, 8 MiB of SDRAM, a double-buffered text and icon layer, and a hardware
+pointer. The original Workshop and TV builds keep their own memory layout.
+Open the [desktop guide](desktop.md) for the launchers and shortcuts.
+
+The [SDRAM controller](../rtl/sdram.v) runs in the 27 MHz domain. The
+forwarded clock samples commands on the opposite edge. It uses CAS 2,
+a burst length of one, auto-precharge and byte masks to update either
+16-bit half of a 32-bit word. Refresh takes precedence at transaction
+boundaries. The next client is the background line fetcher, the RAM test
+or scratch clear, the host, then the CPU in that order. The board data
+sheet describes four physical banks of 512K × 32 bits each. [Gowin GW2AR
+data sheet, section 2.2.1](https://cdn.gowinsemi.com.cn/DS226E.pdf#page=15)
+
+[Startup](../rtl/memcheck.v) writes an address-dependent pattern to all
+2,097,152 locations, reads every word, records the first failure and then
+zeros memory. The [loader](../firmware/loader.gl) refuses to start a
+desktop on failed RAM. The PC mounts a checked disc through the 32-word
+[host window](../rtl/host.v). Each uploaded block is read back before
+the next one. The mounted flag closes this write path. The PC can still
+read blocks, update the calendar and reply to a save ticket.
+
+All ranges below are **16-bit word addresses in hexadecimal**. The G16
+sees 64 logical banks, each 65,536 words. Several physical banks contribute
+to this address space.
+
+| SDRAM range | Use |
+| --- | --- |
+| `000000–003FFF` | Supervisor image copied into program RAM after mount and on return |
+| `004000–004FFF` | Suspended supervisor's 4,096 local words |
+| `006000–007FFF`, `008000–009FFF` | Forge and Sundiver with Beacon 1.1 |
+| `00C000–00F83F`, `010000–01383F` | Cartridge sky and desktop wallpaper, four pixels per word |
+| `014000–015FFF` | Outbound file awaiting a host save ticket |
+| `020000–02FFFF` | Eight document slots, each 32 header words and up to 8,159 characters plus a terminator |
+| `030000–03FFFF` | Gap buffer, clipboard and insertion scratch |
+| `040000–07FFFF` | Sixteen undo records, each with the removed and inserted text |
+| `080000–0BFFFF` | Forge directory and up to 31 source pages |
+| `100000–26FFFF` | Compiler tables and workspace |
+| `270000–27FFFF` | Compiler report including word count, allocation, error, file, line and tokens |
+| `280000–2FFFFF` | Compiled code, fixups and debug data |
+| `300000–3FFFFF` | Packed local-name tables during compilation, then 2 MiB of private application RAM |
+
+The [task controller](../rtl/beacon_system.v) runs one G16 at a time.
+A supervisor `out(0x2001)` starts Forge, `0x2002` starts the last program
+and `0x2003` starts the game. It saves local memory, clears scratch
+space when needed, loads the selected image and restarts the CPU. It
+fills the unused part of the program store with HALT. A return copies
+back the supervisor and its local memory and re-enters `main`. The
+supervisor's `warm` and `reboot` variables distinguish this from a cold
+start. A cancellation drains an outstanding SDRAM transfer first. The
+cancel path operates even when the running code never presents a frame.
+
+In supervisor mode, `out(0x1000 + bank)` and `out(offset)` select an
+SDRAM word. Either `input()` reads it or another `out(value)` writes it.
+A compiled application uses `0x7E00–0x7E0F` for its own 16 banks. The
+selector and offset preserve the cartridge's display mode and input
+channel. Reads of `input()` after the memory operation again see the
+latched input. Forge has a separate sparse page mapping. The top 6 MiB
+are cleared before a compile. The top 2 MiB are cleared again before a
+program launch.
+
+| Supervisor output | Function |
+| --- | --- |
+| `1–4` followed by `input()` | X, Y, key, mounted flag. A missing coordinate reads `FFFF`. |
+| `5–8` | Guest output, save status, hour and minute, RAM fault flag |
+| `9–13` | Output valid, interrupted, initial preferences, host online, load progress |
+| `3001–3008` | Request save of slot 1–8. `3000` cancels a ticket. |
+| `8000 + 128*y + x` | Move the desktop write cursor |
+| `A000 + 128*(h-1) + w-1` | The next PUT fills a rectangle and holds the CPU until completion |
+| `C000 + flags` | Theme in bits 0–1, plain backdrop, mute, big pointer and big text in bits 2–5 |
+
+### Desktop scanout
+
+The [desktop controller](../rtl/desktop.v) streams 128 columns by 40 rows
+of 10 × 18 cells, including native-resolution text, icons and a pointer.
+Each page costs 10,240 bytes. A cell holds a glyph or icon number and an
+attribute byte. Glyph zero shows the background. Ordinary text uses two
+four-bit pens. Large text uses four descriptors per character to select
+quadrants from the same font. A page is published only at vertical blank.
+
+A full 16-bit 720p framebuffer would cost 1,843,200 bytes per page and
+110,592,000 bytes per second for active scanout alone. The 27 MHz × 32-bit
+memory bus peaks at 108,000,000 bytes per second even before command
+overhead. Instead the [line fetcher](../rtl/underlay.v) expands 320 × 180
+four-bit background pixels, 40 doublewords per row, alternating line
+buffers while the text and cursor come from on-chip storage. Sundiver and
+compiled applications use Vesper's 320 × 180 graphics enlarged fourfold.
+A shared page acknowledgement changes display sources at vertical blank.
+Both modes retain the same 74.25 MHz pixel clock and HDMI sound path.
+
+The board's picture probe folds the final RGB values from the selected
+display and pointer into a 32-bit signature. The low and high halves are
+reported as `picture` and `commands` on this image. Full pixel comparisons
+remain separate from the signature check.
 
 ## Gate simulation and rewind
 

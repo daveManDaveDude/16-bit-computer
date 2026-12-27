@@ -6,7 +6,11 @@ module display(input sys, input list_write, input [8:0] write_addr, input [31:0]
                input de, input hs, input vs, input blank_start,
                output reg page=0, output reg overrun=0,
                output [23:0] rgb, output active, output hsync, output vsync,
-               output reg [15:0] picture=0, output reg [15:0] refresh=0);
+               output reg [15:0] picture=0, output reg [15:0] refresh=0
+`ifdef BEACON
+               ,input [3:0] sea
+`endif
+               );
     reg [31:0] commands[0:511];
     always @(posedge sys)
         if (list_write) commands[write_addr] <= write_data;
@@ -154,10 +158,16 @@ module display(input sys, input list_write, input [8:0] write_addr, input [31:0]
         sky_addr <= {y[9:2],8'b0} + {2'b0,y[9:2],6'b0} + x[10:2];
         line_addr <= {y[2],x[10:2]};
         band1 <= y[9:4];
+`ifndef BEACON
         sky_index <= sky[sky_addr];
+`endif
         front_index <= line[line_addr];
         band2 <= band1;
+`ifdef BEACON
+        bg <= raster_pen[{band2,sea}];
+`else
         bg <= raster_pen[{band2,sky_index}];
+`endif
         fg <= sprite_pen[front_index];
         foreground <= front_index != 0;
         active_d <= {active_d[2:0],de};

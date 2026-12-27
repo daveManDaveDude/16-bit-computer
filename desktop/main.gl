@@ -1,0 +1,195 @@
+# Beacon desktop. This whole program runs on the G16, including hit testing.
+include "system.gl"
+include "editing.gl"
+include "editor.gl"
+include "volume.gl"
+include "compiler.gl"
+include "apps.gl"
+include "shell.gl"
+
+proc menu_item(i,txt)
+  var col
+  col = ink
+  if (menu = i) | ((my = 0) & (menu_at() = i))
+    col = strong
+  end
+  label(menux[i],0,col,txt)
+end
+
+proc draw_bar()
+  var i,x,y,c,n
+  fill(0,0,128,1,ink+32)
+  fill(0,0,11,1,strong+32)
+  at(1,0)
+  put(0x3e00+25)
+  label(3,0,strong,"Beacon")
+  menu_item(1,"File")
+  menu_item(2,"Edit")
+  menu_item(3,"Build")
+  menu_item(4,"Window")
+  menu_item(5,"Help")
+  label(88,0,muted,"G16")
+  label(94,0,ink,"8 MiB")
+  label(102,0,muted,"1280x720")
+  if now != 65535
+    digits(119,0,ink,now>>8,2)
+    label(121,0,ink,":")
+    digits(122,0,ink,now & 255,2)
+  end
+  fill(0,toolbar,128,3,ink+32)
+  for i = 0 to 7
+    x = 1+i*13
+    c = ink
+    if hover = i
+      c = selected
+    elseif dock[i] = front
+      c = strong
+    end
+    if c != ink
+      fill(x,toolbar,13,3,c+32)
+    end
+    icon(x+5,toolbar,c,i)
+    n = 0
+    while read(names[i]+n)
+      n = n+1
+    end
+    label(x+((14-n)>>1),38,c,names[i])
+  end
+  fill(106,toolbar,1,3,0xa800+13)
+  icon(110,toolbar,ink,12)
+  label(115,toolbar,ink,"Beacon 2")
+  if connected
+    label(115,toolbar+1,muted,"Online")
+  else
+    label(115,toolbar+1,muted,"Local")
+  end
+  fill(0,39,128,1,light+32)
+  if message
+    label(2,39,amber,message)
+  elseif mounted & !connected
+    label(2,39,amber,"Open Keyboard and Mouse.cmd on the PC for input and saving")
+  elseif hover >= 0
+    label(2,39,amber,"Open")
+    label(7,39,light,caption[dock[hover]])
+  elseif front
+    label(2,39,light,caption[front])
+  else
+    label(2,39,light,"Desktop")
+  end
+  label(73,39,light,"F1 Help   F2 Text   F5 Run   F6 Build   F12 Return")
+end
+
+proc popup()
+  var i,v,c
+  fill(popx+1,popy+1,22,nitems[menu],dark+32)
+  for i = 0 to nitems[menu]-1
+    c = ink
+    if within(popx,popy+i,22,1)
+      c = strong
+    end
+    fill(popx,popy+i,22,1,c+32)
+    if menu = 4
+      v = caption[dock[i]]
+    elseif (menu = 2) & (i >= 5)
+      v = actions[11+i]
+    elseif menu = 5
+      v = actions[13+i]
+    else
+      v = actions[(menu-1)*5+i]
+    end
+    label(popx+2,popy+i,c,v)
+  end
+end
+
+proc dialog()
+  var i,c
+  fill(44,16,42,9,dark+32)
+  fill(43,15,42,9,ink+32)
+  fill(43,15,42,1,strong+32)
+  if task | (modal = 3)
+    label(45,15,strong,"Beacon")
+    if modal = 3
+      label(46,18,ink,"Saving to disc...")
+    elseif task = 1
+      label(46,18,ink,"Forge is compiling on G16...")
+    else
+      label(46,18,ink,"Starting program...")
+    end
+    label(46,20,muted,"F12 returns to the desktop.")
+    return
+  end
+  if modal = 1
+    label(45,15,strong,"Modified document")
+    label(46,18,ink,"Save before changing files?")
+    label(46,20,muted,"Save keeps the current file open.")
+    action(46,22,10,"Discard")
+    action(58,22,10,"Save")
+  else
+    c = sheet
+    if (modal >= 4) & retype
+      c = selected
+    end
+    if modal = 4
+      label(45,15,strong,"Find")
+      label(46,17,ink,"Search text")
+      label(46,20,muted,"F3 next     Shift+F3 previous")
+      action(46,22,10,"Find")
+    elseif modal = 5
+      label(45,15,strong,"Go to line")
+      label(46,17,ink,"Line number")
+      label(46,20,muted,"Lines in this file")
+      digits(66,20,ink,last+1,3)
+      action(46,22,10,"Go")
+    else
+      label(45,15,strong,"Save as")
+      label(46,17,ink,"File name")
+      label(46,20,muted,"Use .gl for code or .txt for notes")
+      action(46,22,10,"Save")
+    end
+    fill(46,18,34,1,sheet+32)
+    at(47,18)
+    for i = 0 to typed-1
+      put(c+draft[i])
+    end
+    put(strong+32)
+  end
+  action(70,22,10,"Cancel")
+end
+
+proc paint()
+  var i
+  out(49152+settings)
+  fill(0,0,128,40,0)
+  for i = count-1 to 0 step -1
+    if queue[i]
+      draw_window(queue[i])
+    end
+  end
+  draw_bar()
+  if menu
+    popup()
+  end
+  if modal | task
+    dialog()
+  end
+  show()
+end
+
+proc main()
+  if !warm
+    warm = 1
+    reset_text()
+    configure()
+  else
+    resume()
+  end
+  while 1
+    if !task
+      events()
+    end
+    paint()
+    if task
+      switch_task()
+    end
+  end
+end

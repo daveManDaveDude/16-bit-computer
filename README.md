@@ -1,8 +1,34 @@
 # Project Genesis
 
-**A 16-bit computer for the Tang Nano 20K, a browser workbench and a game written in its own language.**
+**A 16-bit computer for the Tang Nano 20K, a 720p desktop, a browser workbench and a game written in its own language.**
 
-[Download Genesis 16](https://github.com/daveManDaveDude/16-bit-computer/raw/refs/heads/main/release/Genesis16.zip) · [Play guide](docs/play.md) · [Trace the ship](docs/lab.md) · [Engineering journal](docs/journal.md) · [Hardware and ISA](docs/architecture.md) · [Glimmer](docs/glimmer.md) · [Verification](docs/testing.md)
+[Download Genesis 16](https://github.com/daveManDaveDude/16-bit-computer/raw/refs/heads/main/release/Genesis16.zip) · [Beacon 2 guide](docs/desktop.md) · [Play guide](docs/play.md) · [Trace the ship](docs/lab.md) · [Engineering journal](docs/journal.md) · [Hardware and ISA](docs/architecture.md) · [Glimmer](docs/glimmer.md) · [Verification](docs/testing.md)
+
+![The G16 running the Beacon 2 desktop with a Glimmer source file open](docs/images/desktop.png)
+
+## Start with Beacon 2
+
+Extract the ZIP. Open **build/Beacon.html** in a browser to try the desktop
+offline. On a Tang Nano 20K connected by USB and HDMI, run **Beacon
+Desktop.cmd** on Windows. Keep the PC input window focused, press **F11**
+and switch to the Tang's HDMI input. Use **Keyboard and Mouse.cmd** to
+reconnect without restarting. The desktop runs in temporary SRAM. Power
+cycling brings back the installed startup image.
+
+* Click **Sum.gl** in System disc and press **F5**. Forge compiles the
+  editor text on the G16. The answer is **02026** or **07EA** in hex.
+* Try **Flight.gl**, change the speed and press **F5**. Use the arrow
+  keys to fly and **F8** to return. **F2** enlarges the text for the TV.
+* Drag title bars, right-click for the application list or try **Control**
+  to change the desktop colours and test the TV speakers.
+
+Beacon uses the board's 8 MiB of SDRAM. Its [window manager](desktop/shell.gl),
+[editor](desktop/editor.gl), [accessories](desktop/apps.gl) and [compiler](compiler/forge.gl)
+are Glimmer programs. The PC lends a folder, clock and controls to the
+board. The simulator uses its own browser storage. Read the [desktop
+guide](docs/desktop.md) for file limits, shortcuts and the memory map.
+
+## Start with Sundiver
 
 ![Sundiver title rendered by the G16](docs/images/title.png)
 
@@ -16,7 +42,7 @@ You can also right-click the picture for Beacon, click an app, or hold
 the left button to steer and shoot.
 
 The ZIP contains the full source, artwork generators, manuals and tests
-alongside the ready-to-play simulator and both FPGA images. Start with
+alongside both offline simulators and three FPGA images. Start with
 **START HERE.txt** in the extracted folder.
 
 ## Play on the Tang Nano 20K
@@ -30,20 +56,22 @@ pause or two and a half seconds for Beacon.
 
 | Windows launcher | FPGA image | What you can do |
 | --- | --- | --- |
+| **Beacon Desktop.cmd** | A8A6 | Start the 720p desktop in SRAM with HDMI sound, a PC folder and the on-board compiler. |
 | **Load HDMI Sound.cmd** | D863 | Try the game in SRAM at 720p60 with [48 kHz stereo effects](docs/audio.md) through the TV. |
 | **Load FPGA.cmd** | BDD7 | Try Workshop in SRAM, with video-only output, a compiler and replaceable cartridges. |
 | **Flash Startup.cmd** | D863 | [Install the TV image](docs/startup.md) to start automatically at power-up. |
-| **Keyboard and Mouse.cmd** | Either | [Control Beacon](docs/input.md) over the existing USB cable. |
+| **Save Editor Copy.cmd** | A8A6 | Recover a text copy from a powered desktop with the input window closed. |
+| **Keyboard and Mouse.cmd** | All three | [Control Beacon](docs/input.md) over the existing USB cable. |
 
-Both images run the same Sundiver and Beacon 1.1 ROM. Only the explicit
+D863 and BDD7 run the same Sundiver and Beacon 1.1 ROM. A8A6 launches it from the desktop. Only the explicit
 flash or restore commands replace the startup image. They take a verified
 local backup first. **Keep USB power connected until verification finishes.**
-You can try either temporary build and cycle power to return to the
+You can try any temporary build and cycle power to return to the
 installed one. The TV build keeps a fixed cartridge.
 
 To use the PC controls, keep **Keyboard and Mouse.cmd** focused and look
 at the TV. Press **F11** before changing inputs if you share one screen.
-Right-click or press **Esc** for Beacon, then click **Orbit BASIC** to type.
+In Sundiver, right-click or press **Esc** for Beacon 1.1, then click **Orbit BASIC** to type.
 The separate **FPGA Controller.cmd** provides debugging and optional PC
 sound. Close the input windows before programming.
 
@@ -131,7 +159,8 @@ Add `--audio` to that receiver test to compare HDMI packets and every
 stereo sample against the game commands and browser sound generator.
 The verification build leaves the board untouched. To configure volatile SRAM
 on Windows run `python -m tools.board --load-audio` for TV play or
-`python -m tools.board --load` for Workshop. Run `python -m tools.desk`
+`python -m tools.board --load` for Workshop. For Beacon 2 use
+`python -m tools.beacon --load`. Run `python -m tools.desk`
 for serial controls, `python -m tools.pad` for debugging or
 `python -m tools.flash` for an offline preview of the startup choices.
 See [testing](docs/testing.md) for physical replays
@@ -154,6 +183,7 @@ replaces the current cartridge and resets the game.
 | [genesis](genesis/) | NAND netlists, storage, G16 ISA, emulator, compiler, original artwork and renderers |
 | [compiler](compiler/) | Self-hosting Glimmer compiler, G16 runtime and disk protocol |
 | [rtl](rtl/) | Independently written Verilog CPU, video, memory system, inputs and board integration |
+| [desktop](desktop/) and [firmware](firmware/) | Beacon 2 desktop, file and application services, editor, accessories and loader |
 | [software](software/) | Glimmer firmware, operating environment, interpreter and game |
 | [web](web/) | Browser CPU and NAND engines, display and interactive debugger |
 | [tests](tests/) | Python, Node and Verilog regressions, including deterministic flight recordings |

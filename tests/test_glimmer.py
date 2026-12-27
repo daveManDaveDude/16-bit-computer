@@ -7,6 +7,11 @@ from tests.test_core import lockstep
 
 
 class LanguageTests(unittest.TestCase):
+    def test_forge_reserved_words(self):
+        for name in ("step", "THEN", "wHiLe", "and", "else", "let"):
+            with self.assertRaisesRegex(CompileError, "expected a name"):
+                compile_source(f"proc count({name})\nend\nproc main()\nend\n")
+
     def test_arrays_calls_and_recursion(self):
         p = compile_source("""
         const count = 3 * 2

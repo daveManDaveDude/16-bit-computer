@@ -11,6 +11,15 @@ the artwork and the 720p60 HDMI transmitter. It starts stereo sound on
 its own. Scores, game progress, typed BASIC lines and any Workshop
 cartridge in RAM last only for the current session.
 
+## Beacon 2 is a temporary desktop
+
+**Beacon Desktop.cmd** loads A8A6 into SRAM and mounts a folder over USB.
+Saved files and preferences live on the PC. A power cycle returns to the
+installed image. **Keyboard and Mouse.cmd** reconnects to a running session.
+**Flash Startup.cmd** still installs D863. It does not install Beacon 2.
+See the [desktop guide](desktop.md) for the distinction between working
+RAM, PC files and startup storage.
+
 ## Choose a launcher
 
 Extract the whole release into a writable folder on Windows. The tools

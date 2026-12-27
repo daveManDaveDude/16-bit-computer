@@ -2,6 +2,8 @@
 .venv/
 build/
 backups/
+Beacon Files/
+Recovered Files/
 __pycache__/
 *.py[cod]
 *.vcd

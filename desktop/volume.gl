@@ -1,0 +1,320 @@
+# The mounted volume is a snapshot of eight files. A pending Save has its
+# own transfer area, keeping the mounted copy unchanged on a host error.
+var mounted, selected_file, bytes[9], filename[216], draft[24], typed
+var target_slot, timeout, task, file_count
+
+proc slot_address(slot)
+  return (slot-1)<<13
+end
+
+proc refresh_file(slot)
+  var i,a
+  a = slot_address(slot)
+  bytes[slot] = get(filebank,a)
+  for i = 0 to 23
+    filename[slot*24+i] = get(filebank,a+1+i)
+  end
+end
+
+proc name_at(x,y,colour,slot)
+  var p,v
+  if !slot
+    label(x,y,colour,"Untitled.gl")
+    return
+  end
+  p = slot*24
+  at(x,y)
+  while filename[p]
+    put(colour+filename[p])
+    p = p+1
+  end
+end
+
+proc open_file(id)
+  var i,start,n,v,rows
+  if id
+    if !bytes[id]
+      notify("Empty slot")
+      return
+    end
+    start = slot_address(id)+32
+    n = bytes[id]-1
+    if (n > maxtext) | (n < 0)
+      notify("File too large")
+      return
+    end
+    rows = 0
+    for i = 0 to n-1
+      if get(filebank,start+i) = 10
+        rows = rows+1
+      end
+    end
+    if rows > 511
+      notify("More than 512 lines")
+      return
+    end
+  end
+  reset_text()
+  current = id
+  selected_file = bound(id,1,8)
+  if id
+    length = n
+    for i = 0 to n-1
+      v = get(filebank,start+i)
+      store(doc,i+8192-length,v)
+      if v = 10
+        last = last+1
+        lines[last] = i+1
+      end
+    end
+    lines[last+1] = length+1
+  end
+  focus(editor)
+end
+
+proc replace(id)
+  menu = 0
+  if changed
+    modal = 1
+    deferred = id
+  else
+    open_file(id)
+  end
+end
+
+proc mount()
+  var i,first
+  mounted = 1
+  first = 0
+  file_count = 0
+  for i = 8 to 1 step -1
+    refresh_file(i)
+    if bytes[i]
+      first = i
+      file_count = file_count+1
+    end
+  end
+  if !changed & !current
+    open_file(first)
+  end
+end
+
+proc save_as()
+  var i
+  if !mounted | !connected
+    notify("Open Keyboard and Mouse.cmd on the PC to save")
+    return
+  end
+  modal = 2
+  typed = 0
+  for i = 0 to 23
+    draft[i] = 0
+  end
+end
+
+proc transfer(id)
+  var i
+  if !connected
+    notify("Open Keyboard and Mouse.cmd on the PC to save")
+    return
+  end
+  store(1,16384,length+1)
+  for i = 0 to 23
+    store(1,16385+i,draft[i])
+  end
+  for i = 0 to length-1
+    store(1,16416+i,byte(i))
+  end
+  store(1,16416+length,0)
+  target_slot = id
+  timeout = frame+720
+  modal = 3
+  out(12288+id)
+end
+
+proc save()
+  var i
+  if !current
+    save_as()
+    return
+  end
+  for i = 0 to 23
+    draft[i] = filename[current*24+i]
+  end
+  transfer(current)
+end
+
+proc finish_save()
+  var result,i,dest
+  result = port(6)
+  if result = 2
+    dest = slot_address(target_slot)
+    for i = 0 to length+32
+      store(filebank,dest+i,get(1,16384+i))
+    end
+    if current != target_slot
+      invalidate()
+      file_count = file_count+1
+    end
+    current = target_slot
+    selected_file = current
+    refresh_file(current)
+    saved()
+    modal = 0
+    notify("Saved to Disc")
+  elseif (result > 2) | ((frame-timeout) >= 0)
+    out(12288)
+    modal = 0
+    notify("Save failed. Try Save as")
+  end
+end
+
+proc fold(v)
+  if (v >= 65) & (v <= 90)
+    return v+32
+  end
+  return v
+end
+
+proc submit_name()
+  var i,j,v,slot,match,ext
+  if !typed
+    return
+  end
+  ext = 0
+  for j = typed to 23
+    draft[j] = 0
+  end
+  for j = 0 to typed-1
+    if draft[j] = 46
+      if ext | (j = 0) | (j > 19)
+        notify("Use a name of 1 to 19 letters or digits and .gl or .txt")
+        return
+      end
+      ext = j+1
+    end
+  end
+  if !ext
+    if typed > 19
+      notify("Shorten the name to 19 characters")
+      return
+    end
+    draft[typed] = 46
+    draft[typed+1] = 103
+    draft[typed+2] = 108
+  elseif (typed = ext+2) & (fold(draft[ext]) = 103) & (fold(draft[ext+1]) = 108)
+    ext = 0
+  elseif (typed = ext+3) & (fold(draft[ext]) = 116) & (fold(draft[ext+1]) = 120) & (fold(draft[ext+2]) = 116)
+    ext = 0
+  else
+    notify("Use .gl or .txt for the extension")
+    return
+  end
+  slot = 0
+  for i = 8 to 1 step -1
+    if !bytes[i]
+      slot = i
+    else
+      match = 1
+      for j = 0 to 23
+        if fold(filename[i*24+j]) != fold(draft[j])
+          match = 0
+        end
+      end
+      if match
+        if i = current
+          save()
+          return
+        end
+        notify("Name already in use")
+        return
+      end
+    end
+  end
+  if !slot
+    notify("Disc full")
+    return
+  end
+  transfer(slot)
+end
+
+proc file_input()
+  if (tx >= 1) & (tx < ww-1)
+    if (ty >= 3) & (ty < 19)
+      if bytes[1+((ty-3)>>1)]
+        replace(1+((ty-3)>>1))
+      end
+    elseif ty = 20
+      if tx < 11
+        replace(0)
+      else
+        focus(editor)
+      end
+    end
+  end
+end
+
+proc draw_files()
+  var i,py,col
+  label(wx+2,wy+1,muted,"Name")
+  label(wx+ww-7,wy+1,muted,"Bytes")
+  fill(wx+1,wy+2,ww-2,17,sheet+32)
+  for i = 1 to 8
+    py = wy+1+(i<<1)
+    col = sheet
+    if bytes[i]
+      if (raised & (i = selected_file)) | (!raised & (i = current)) | within(wx+1,py,ww-2,2)
+        col = selected
+        fill(wx+1,py,ww-2,2,col+32)
+      end
+      icon(wx+2,py,col,9)
+      name_at(wx+6,py,col,i)
+      digits(wx+ww-6,py,col,bytes[i]-1,4)
+    else
+      fill(wx+2,py,ww-4,1,0xba00+2)
+    end
+  end
+  if !mounted
+    label(wx+3,wy+11,accent,"Waiting for host drive")
+  end
+  action(wx+2,wy+20,7,"New")
+  action(wx+11,wy+20,14,"Show editor")
+end
+
+proc modal_input()
+  var press,accept
+  press = (edge & 128) != 0
+  if modal = 3
+    finish_save()
+    return
+  end
+  if (key = 27) | (edge & 32) | (press & within(70,22,10,1))
+    modal = 0
+    return
+  end
+  accept = (key = 13) | (press & within(46,22,10,1))
+  if modal >= 4
+    search_input(accept)
+  elseif modal = 1
+    if press
+      if within(46,22,10,1)
+        modal = 0
+        open_file(deferred)
+      elseif within(58,22,10,1)
+        modal = 0
+        focus(editor)
+        save()
+      end
+    end
+  else
+    if accept
+      submit_name()
+    elseif (key = 8) & (typed > 0)
+      typed = typed-1
+      draft[typed] = 0
+    elseif (typed < 23) & (((key >= 48) & (key <= 57)) | ((fold(key) >= 97) & (fold(key) <= 122)) | (key = 95) | (key = 45) | (key = 46))
+      draft[typed] = key
+      typed = typed+1
+    end
+  end
+end

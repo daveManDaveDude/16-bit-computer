@@ -1,0 +1,4 @@
+# Build with F5. Look for 02026 in Forge.
+proc main()
+  out(1000*2+26)
+end

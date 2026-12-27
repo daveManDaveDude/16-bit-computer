@@ -1,0 +1,306 @@
+# Bank 3 holds a gap buffer and the clipboard. Banks 4..7 retain both
+# sides of the last 16 edits. A whole cut or paste is one undo operation.
+var length, caret, row, top, across, last, lines[513]
+var anchor, sel_lo, sel_hi, clipboard, clip_lines
+var changed, current, key, shift, build_ok, column, line_goal
+var built, worked, diagnostic
+var head, history, future, clean, place[16], before[16], after[16]
+var old_rows[16], new_rows[16], journal, pagebase, selection_rows
+var magnify, visible_rows, visible_cols
+
+proc byte(i)
+  if i >= caret
+    i = i+8192-length
+  end
+  return get(doc,i)
+end
+
+proc seek_to(target)
+  var gap
+  gap = 8192-length
+  while caret > target
+    caret = caret-1
+    store(doc,caret+gap,get(doc,caret))
+  end
+  while caret < target
+    store(doc,caret,get(doc,caret+gap))
+    caret = caret+1
+  end
+  while (row > 0) & (lines[row] > caret)
+    row = row-1
+  end
+  while (row < last) & (lines[row+1] <= caret)
+    row = row+1
+  end
+end
+
+proc metrics()
+  magnify = (settings>>5) & 1
+  visible_rows = (tall[editor]-4)>>magnify
+  visible_cols = (wide[editor]-8)>>magnify
+end
+
+proc follow()
+  metrics()
+  column = caret-lines[row]
+  top = bound(top,row-visible_rows+1,row)
+  across = bound(across,column-visible_cols+1,column)
+  if across < 0
+    across = 0
+  end
+  if top < 0
+    top = 0
+  end
+end
+
+proc range()
+  sel_lo = anchor
+  sel_hi = caret
+  if anchor > caret
+    sel_lo = caret
+    sel_hi = anchor
+  end
+end
+
+proc invalidate()
+  built = 0
+  worked = 0
+  diagnostic = 0
+  build_ok = 0
+end
+
+proc saved()
+  clean = 0
+  changed = 0
+end
+
+proc reset_text()
+  length = 0
+  last = 0
+  row = 0
+  top = 0
+  across = 0
+  caret = 0
+  anchor = 0
+  lines[0] = 0
+  lines[1] = 1
+  history = 0
+  future = 0
+  head = 0
+  line_goal = -1
+  invalidate()
+  saved()
+end
+
+proc select_record(i)
+  journal = 4+(i>>2)
+  pagebase = i<<14
+end
+
+# Move the line index once per operation, even for thousands of bytes.
+proc apply(index,remove,n,source,num_rows)
+  var i,v,src,delta
+  seek_to(index+remove)
+  src = row+1
+  while (row > 0) & (lines[row] > index)
+    row = row-1
+  end
+  delta = row+1+num_rows-src
+  if delta > 0
+    for i = last+1 to src step -1
+      lines[i+delta] = lines[i]+n-remove
+    end
+  elseif delta | (n != remove)
+    for i = src to last+1
+      lines[i+delta] = lines[i]+n-remove
+    end
+  end
+  last = last+delta
+  length = length+n-remove
+  caret = index
+  for i = 0 to n-1
+    v = get(journal,source+i)
+    store(doc,caret,v)
+    caret = caret+1
+    if v = 10
+      row = row+1
+      lines[row] = caret
+    end
+  end
+  anchor = caret
+  changed = clean != 0
+  invalidate()
+end
+
+proc undo(again)
+  var i
+  if again
+    if !future
+      notify("Nothing to redo")
+      return
+    end
+    i = head
+    head = (head+1) & 15
+    history = history+1
+    future = future-1
+    if clean <= 16
+      clean = clean+1
+    end
+    select_record(i)
+    apply(place[i],before[i],after[i],pagebase+8192,new_rows[i])
+  else
+    if !history
+      notify("Nothing to undo")
+      return
+    end
+    head = (head-1) & 15
+    i = head
+    history = history-1
+    future = future+1
+    if clean <= 16
+      clean = clean-1
+    end
+    select_record(i)
+    apply(place[i],after[i],before[i],pagebase,old_rows[i])
+  end
+end
+
+proc edit(n,source,num_rows)
+  var i,remove,lo,hi
+  remove = sel_hi-sel_lo
+  if !remove & !n
+    return
+  end
+  if (length+n-remove) > maxtext
+    notify("Document limit. No change made")
+    return
+  end
+  lo = row
+  hi = row
+  while (lo > 0) & (lines[lo] > sel_lo)
+    lo = lo-1
+  end
+  while (hi < last) & (lines[hi+1] <= sel_hi)
+    hi = hi+1
+  end
+  if (last+num_rows-hi+lo) > 511
+    notify("Line limit. No change made")
+    return
+  end
+  select_record(head)
+  for i = 0 to remove-1
+    store(journal,pagebase+i,byte(sel_lo+i))
+  end
+  for i = 0 to n-1
+    store(journal,pagebase+8192+i,get(doc,source+i))
+  end
+  place[head] = sel_lo
+  before[head] = remove
+  after[head] = n
+  old_rows[head] = hi-lo
+  new_rows[head] = num_rows
+  head = (head+1) & 15
+  history = bound(history+1,1,16)
+  future = 0
+  if (clean < 0) | (clean >= 16)
+    clean = 17
+  else
+    clean = clean+1
+  end
+  apply(sel_lo,remove,n,pagebase+8192,num_rows)
+end
+
+proc go_line(n,col)
+  n = bound(n,0,last)
+  seek_to(bound(lines[n]+col,lines[n],lines[n+1]-1))
+end
+
+proc type_key(c)
+  var n,i,v
+  range()
+  if (c >= 3) & (c <= 6)
+    if line_goal < 0
+      line_goal = caret-lines[row]
+    end
+    n = 1
+    if c >= 5
+      n = visible_rows-1
+    end
+    if c & 1
+      n = -n
+    end
+    go_line(row+n,line_goal)
+  else
+    line_goal = -1
+    if c = 1
+      if !shift & (sel_lo != sel_hi)
+        seek_to(sel_lo)
+      else
+        seek_to(bound(caret-1,0,length))
+      end
+    elseif c = 2
+      if !shift & (sel_lo != sel_hi)
+        seek_to(sel_hi)
+      else
+        seek_to(bound(caret+1,0,length))
+      end
+    elseif c = 7
+      seek_to(lines[row])
+    elseif c = 11
+      seek_to(lines[row+1]-1)
+    elseif c = 16
+      anchor = 0
+      seek_to(length)
+      shift = 1
+    elseif (c = 17) | (c = 24)
+      if sel_hi > sel_lo
+        clipboard = sel_hi-sel_lo
+        clip_lines = 0
+        for i = 0 to clipboard-1
+          v = byte(sel_lo+i)
+          store(doc,8192+i,v)
+          clip_lines = clip_lines+(v = 10)
+        end
+        notify("Copied")
+        shift = 1
+        if c = 24
+          edit(0,0,0)
+        end
+      end
+    elseif (c = 26) | (c = 21)
+      undo(c = 21)
+    elseif (c >= 32) | (c = 13) | (c = 8) | (c = 9) | (c = 22)
+      if (c = 8) | (c = 127)
+        if sel_lo = sel_hi
+          if (c = 127) & (caret < length)
+            sel_hi = caret+1
+          elseif (c = 8) & (caret > 0)
+            sel_lo = caret-1
+          end
+        end
+        edit(0,0,0)
+      elseif c = 22
+        if clipboard
+          edit(clipboard,8192,clip_lines)
+        end
+      elseif c = 9
+        store(doc,16384,32)
+        store(doc,16385,32)
+        edit(2,16384,0)
+      else
+        if c = 13
+          c = 10
+        end
+        store(doc,16384,c)
+        edit(1,16384,c = 10)
+      end
+      shift = 1
+    else
+      return
+    end
+  end
+  if !shift
+    anchor = caret
+  end
+  follow()
+end

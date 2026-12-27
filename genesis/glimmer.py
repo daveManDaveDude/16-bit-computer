@@ -47,6 +47,9 @@ def lex(source, name="main.gl"):
         yield Token("\n", name, line, len(raw)+1)
 
 
+# Keep declarations consistent with Forge's reserved tokens.
+RESERVED = frozenset("const var proc if then elseif else end return while for to step "
+                     "break continue include let or xor and not".split())
 PREC = {symbol: level for level, symbols in enumerate((
     "or |", "xor ^", "and &", "= == <> != < > <= >=", "<< >>", "+ -", "* / %"), 1)
         for symbol in symbols.split()}
@@ -99,7 +102,7 @@ class Parser:
         return False
 
     def identifier(self):
-        if not re.fullmatch(r"[a-z_]\w*", self.at.text):
+        if self.at.text in RESERVED or not re.fullmatch(r"[a-z_]\w*", self.at.text):
             raise self.at.error("expected a name")
         return self.take()
 

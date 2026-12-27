@@ -8,6 +8,7 @@ FILES = {"/"+name: ROOT/"web"/name for name in ("index.html",*STYLES,*SCRIPTS)}
 FILES["/"]=FILES["/index.html"]
 FILES["/build/cartridge.js"]=BUILD/"cartridge.js"
 FILES["/Genesis.html"]=BUILD/"Genesis.html"
+FILES["/Beacon.html"]=BUILD/"Beacon.html"
 
 
 class Handler(BaseHTTPRequestHandler):
