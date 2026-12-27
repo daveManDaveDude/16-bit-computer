@@ -13,7 +13,7 @@ def check(*command):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--route",action="store_true",help="also synthesize and route for the Tang Nano 20K")
+    ap.add_argument("--route",action="store_true",help="synthesize and route both Tang Nano 20K video variants")
     ap.add_argument("--full",action="store_true",help="bootstrap Forge and build the game on Verilog too")
     ap.add_argument("--endurance",action="store_true",help="replay all 3,797 frames with full state checks")
     ap.add_argument("--seed",type=int,default=2)
@@ -28,6 +28,7 @@ def main():
     check(sys.executable,"-m","tools.prove")
     if args.route:
         build("genesis",args.seed)
+        build("genesis-audio",args.seed)
     print("All requested checks passed.")
 
 

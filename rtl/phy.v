@@ -17,13 +17,21 @@ endmodule
 
 module video_link(input clk, input fast_clk, input reset, input [23:0] rgb,
                   input de, input hs, input vs,
+`ifdef GENESIS_AUDIO
+                  input [10:0] col, input [9:0] row, input osc, input clear,
+                  input fire, input [15:0] data, output [11:0] meter,
+`endif
                   output [3:0] video_p, output [3:0] video_n);
     wire [39:0] symbols;
     wire [3:0] serial;
     assign symbols[39:30] = 10'b1111100000;
+`ifdef GENESIS_AUDIO
+    av_link link(clk,reset,col,row,rgb,de,hs,vs,osc,clear,fire,data,symbols[29:0],meter);
+`else
     tmds blue(clk, rgb[7:0], de, {vs,hs}, symbols[9:0]);
     tmds green(clk, rgb[15:8], de, 2'b00, symbols[19:10]);
     tmds red(clk, rgb[23:16], de, 2'b00, symbols[29:20]);
+`endif
     genvar n;
     generate
         for (n=0; n<4; n=n+1) begin : lane

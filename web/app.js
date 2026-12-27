@@ -131,6 +131,7 @@ function next(how) {
     follow=true;setRun(false);
 }
 function restart() {
+    stopEffects();
     cpu.reset();history.fill(0);keys=pending=0;lastPaint=null;inputQueue.length=0;held.clear();applyKeys();
     $("bezel").classList.remove("basic");
     setRun(true);toast("Computer restarted");
@@ -164,33 +165,35 @@ function toggleSound() {
     if(!audio)audio=new AudioContext();
     audio.resume();
     soundEnabled=!soundEnabled;
+    if(!soundEnabled)stopEffects();
     $("mute").innerHTML=icon(soundEnabled?"on":"off");
     $("mute").title=(soundEnabled?"Mute":"Enable")+" effects (M)";
 }
 $("mute").innerHTML=icon("off");$("mute").onclick=toggleSound;
-// Short original procedural effects triggered exclusively by G16 SFX writes.
+const audioBuffers=new Map(),voices=new Map();
+function stopEffects() {
+    for(const node of voices.values())node.stop();
+    voices.clear();
+}
 cpu.onSound=id=>{
     pulse=performance.now();
-    if(!soundEnabled||!audio||!id)return;
-    const now=audio.currentTime, length=[0,.085,.08,.2,.47,.36,.43,.18,.7][id]||.12;
-    const gain=audio.createGain();
-    let node;
-    if(id===3||id===4||id===2) {
-        const b=audio.createBuffer(1,Math.ceil(length*audio.sampleRate),audio.sampleRate);
-        const data=b.getChannelData(0);
-        let v=0;
-        for(let i=0;i<data.length;i++){
-            v=v*(id===4?.91:.6)+(Math.random()-.5)*.45;data[i]=v;
+    if(!soundEnabled||!audio||id<1||id>8)return;
+    if(!audioBuffers.has(id)) {
+        const pcm=G16.effectPCM(id);
+        const buffer=audio.createBuffer(2,pcm.length,pcm.rate);
+        for(const [channel,data] of [pcm.left,pcm.right].entries()){
+            const dest=buffer.getChannelData(channel);
+            for(let i=0;i<pcm.length;i++)dest[i]=data[i]/32768;
         }
-        node=audio.createBufferSource();node.buffer=b;
-    } else {
-        node=audio.createOscillator();node.type=id===6?"sawtooth":"triangle";
-        node.frequency.setValueAtTime([0,960,0,0,0,220,130,510,300][id]||220,now);
-        node.frequency.exponentialRampToValueAtTime([0,108,0,0,0,630,920,1620,48][id]||120,now+length);
+        audioBuffers.set(id,buffer);
     }
-    gain.gain.setValueAtTime(id===1?.064:.14,now);
-    gain.gain.exponentialRampToValueAtTime(.0001,now+length);
-    node.connect(gain);gain.connect(audio.destination);node.start(now);node.stop(now+length);
+    const node=audio.createBufferSource();
+    node.buffer=audioBuffers.get(id);
+    node.connect(audio.destination);
+    voices.get(id)?.stop();
+    node.onended=()=>{if(voices.get(id)===node)voices.delete(id);};
+    voices.set(id,node);
+    node.start();
 };
 const keyMap={ArrowLeft:1,KeyA:1,ArrowRight:2,KeyD:2,Space:4,Enter:4,KeyZ:4,KeyX:8,ShiftLeft:8,ShiftRight:8,KeyP:16,Escape:32};
 const held=new Map();

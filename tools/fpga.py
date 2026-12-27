@@ -52,6 +52,10 @@ def build(name, seed=2):
         files.append("bars")
     else:
         files += ["cpu", "display", "system", "workshop", "top"]
+    audio = name == "genesis-audio"
+    if audio:
+        files += ["effects", "av"]
+    options = "-DGENESIS_AUDIO " if audio else ""
     sources = " ".join("rtl/" + f + ".v" for f in files)
     inputs = sources.split()+["rtl/timing.sdc","rtl/tang.cst"]
     if name!="bars":
@@ -60,7 +64,7 @@ def build(name, seed=2):
     def sha(path):
         return hashlib.sha256((ROOT/path).read_bytes()).hexdigest()
     hashes = {path:sha(path) for path in inputs}
-    run(["yosys", "-p", f"read_verilog -sv {sources}; synth_gowin -top top -json {out}.json"],
+    run(["yosys", "-p", f"read_verilog -sv {options}{sources}; synth_gowin -top top -json {out}.json"],
         name + "-synth.log")
     run(["nextpnr-himbaechel", "--json", out + ".json", "--write", out + "-routed.json",
          "--device", "GW2AR-LV18QN88C8/I7", "--vopt", "family=GW2A-18C",
@@ -69,17 +73,18 @@ def build(name, seed=2):
          "--report", out + "-timing.json"], name + "-route.log")
     run(["gowin_pack", "-d", "GW2A-18C", "-o", out + ".fs", out + "-routed.json"],
         name + "-pack.log")
-    if name=="genesis":
+    if name!="bars":
         if any(sha(path)!=before for path,before in hashes.items()):
             raise RuntimeError("Inputs changed during the build. Rebuild before programming.")
         report = dict(seed=seed, inputs=hashes, bitstream=sha(out+".fs"))
-        (BUILD/"board.json").write_text(json.dumps(report,indent=2)+"\n",encoding="ascii")
+        manifest = "board-audio.json" if audio else "board.json"
+        (BUILD/manifest).write_text(json.dumps(report,indent=2)+"\n",encoding="ascii")
     print(ROOT / (out + ".fs"))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=["bars", "genesis"], default="genesis", nargs="?")
+    parser.add_argument("target", choices=["bars", "genesis", "genesis-audio"], default="genesis", nargs="?")
     parser.add_argument("--seed", type=int, default=2)
     options = parser.parse_args()
     build(options.target, options.seed)

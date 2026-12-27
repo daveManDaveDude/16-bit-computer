@@ -54,7 +54,8 @@ class Board:
     def ports(self):
         pins, controls, keys, event, port, flags, ticks = self.ask(0x5003)
         return dict(locked=bool(pins&4), controls=controls, keys=keys, event=event>>8,
-                    effect=event&255, port=port, errors=flags>>13, ticks=ticks)
+                    effect=event&255, port=port, errors=flags>>13, ticks=ticks,
+                    hdmi_audio=bool(pins&0x8000), samples=(pins>>4)&255, level=(pins>>12)&7)
 
     def control(self, mode):
         self.scan(0x2000 | mode)
@@ -106,13 +107,17 @@ def connect(serial=None, program=None):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--serial")
-    ap.add_argument("--load",action="store_true",help="configure SRAM from build/genesis.fs")
+    loader=ap.add_mutually_exclusive_group()
+    loader.add_argument("--load",action="store_true",help="configure SRAM from build/genesis.fs")
+    loader.add_argument("--load-audio",action="store_true",help="configure SRAM from build/genesis-audio.fs")
     ap.add_argument("--reset",action="store_true", help="reboot cartridge")
     ap.add_argument("--frames",type=int,default=0,help="step from reset, then resume")
     args=ap.parse_args()
-    with connect(args.serial, BUILD / "genesis.fs" if args.load else None) as board:
+    image="genesis-audio.fs" if args.load_audio else "genesis.fs"
+    with connect(args.serial, BUILD / image if args.load or args.load_audio else None) as board:
         print("CPU",board.cpu())
         print("Video",board.video())
+        print("Ports",board.ports())
         if args.frames:
             try:
                 print("Reset",board.reset())

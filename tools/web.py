@@ -24,7 +24,8 @@ def bundle(directory=None):
     for name in ("style.css","panels.css","studio.css"):
         tag=f'<link rel="stylesheet" href="{name}">'
         content=content.replace(tag,"<style>\n"+(web/name).read_text(encoding="utf-8")+"\n</style>")
-    for name in ("../build/cartridge.js","machine.js","drive.js","probes.js","timing.js","logic.js","studio.js","app.js"):
+    for name in ("../build/cartridge.js","machine.js","effects.js","drive.js","probes.js",
+                 "timing.js","logic.js","studio.js","app.js"):
         tag=f'<script src="{name}"></script>'
         src=(web/name).read_text(encoding="utf-8").replace("</script",r"<\/script")
         content=content.replace(tag,"<script>\n"+src+"\n</script>")

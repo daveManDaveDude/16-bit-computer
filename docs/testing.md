@@ -8,10 +8,11 @@ archive digest. Other platforms can use a native suite via PATH or YOSYSHQ_ROOT.
 ```sh
 python -m tools.verify
 python -m tools.fpga genesis --seed 2
+python -m tools.fpga genesis-audio --seed 2
 python -m tools.pack
 ```
 
-The first two steps can also be run as `python -m tools.verify --route`.
+The first three steps can also be run as `python -m tools.verify --route`.
 Add `--full` to run the two-generation compiler bootstrap and game build on
 the Python and RTL processors as well as the JavaScript instruction engine.
 The suite does not program a connected board. The package command checks
@@ -32,6 +33,7 @@ on 127.0.0.1 port 7616. The game needs no server when bundled.
 | [Forge RTL](../tests/forge_tb.v) | Compile the minimal sprite on the Verilog CPU. In full mode the RTL executes both generations and builds Beacon with Sundiver. Check all words, RAM usage, data boundaries, token counts and exact retirement counts against the Python processor. |
 | [Workshop](../tests/workshop_tb.vh) | Repeat through the actual synchronous program memory, loader and disk cache. Check word-for-word upload, normal INPUT/OUT, stale IDs, corrupted transfers and dirty writeback. Full mode exercises evictions over the complete bootstrap. |
 | [Video](../tests/test_video.py) | Compare all 57,600 logical samples from the NAND and reference renderers, then 921,600 active RTL pixels per frame for two scenes. Validate sync timing, clipping, mirroring, doubling and scan digest. |
+| [Sound](../tests/test_audio.py) | Compare every stereo sample in an eight-voice test. Decode three 720p frames, including all control intervals, 4,500 packets, clock continuity and 2,400 audio frames. |
 | [Link](../tests/test_links.py) | Decode all 65,536 ordered byte pairs, check control codes, running bias and NAND symbols against RTL. Exercise all UART bytes and framing faults. |
 | [Workbench](../tests/simulator.js) | Compare JS gate and instruction execution, RAM, stacks, live probes, delayed events and breakpoint handling. |
 | [Endurance](../tools/endurance.py) | Compare browser engines on every instruction, then both and RTL against the Python processor at every SHOW. |
@@ -93,6 +95,10 @@ the matching SRAM image and perform all device checks.
 ```sh
 python -m tools.device_test --load
 ```
+
+Use `--load-audio` in place of `--load` to test the HDMI sound variant.
+This adds a check of the physical mixer output and sample counter. See
+[the audio guide](audio.md) for receiver tests and limits.
 
 The test first compares 1,000 individual retirements and each RAM write
 against the Python CPU. It then drives the desktop and game traces over

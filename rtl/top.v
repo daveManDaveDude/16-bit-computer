@@ -6,7 +6,6 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
     wire [23:0] rgb;
     video_clocks clocks(osc,clk,fast,locked,reset);
     raster timing(clk,reset,col,row,de,hs,vs,tick);
-    video_link hdmi(clk,fast,reset,rgb,active,ho,vo,video_p,video_n);
 
     wire page, request, list_write, overrun;
     wire [8:0] list_addr;
@@ -60,6 +59,19 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
     reg [1:0] view=0;
     wire running = run_mode != 1;
     wire loading, upload, send, disk_mode, waiting;
+`ifdef GENESIS_AUDIO
+    wire [11:0] meter;
+    reg [11:0] audio1, audio2;
+    video_link hdmi(clk,fast,reset,rgb,active,ho,vo,col,row,osc,boot || loading,
+                    audio_write,a,meter,video_p,video_n);
+    always @(posedge osc) begin
+        audio1 <= meter;
+        audio2 <= audio1;
+    end
+`else
+    wire [11:0] audio2=0;
+    video_link hdmi(clk,fast,reset,rgb,active,ho,vo,video_p,video_n);
+`endif
     wire [7:0] received;
     wire valid,busy;
     uart keyboard(osc,rx,tx,received,valid,ticks[7:0],swap,busy);
@@ -123,7 +135,7 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
             1: snapshot <= {ticks,frame_cost,frame_hash,d2,f2,objects,keys[7:0],flags};
             2: snapshot <= {ticks,flags,keys,port_out,sound,4'b0,inspect,inspected};
             3: snapshot <= {ticks,flags,port_out,audio_event,sound[7:0],keys,controls,
-                            12'd0,clearing,locked,present,request};
+                            audio2,clearing,locked,present,request};
         endcase
     end
 endmodule

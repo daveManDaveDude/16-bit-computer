@@ -12,18 +12,18 @@ fire, steer with the **arrow keys** and press **X** when the Flux meter is full.
 Beacon OS. The simulator runs offline in a desktop browser.
 
 On the Tang Nano 20K, connect USB and HDMI. With the stock Windows D2XX driver
-and Python 3.11+, run **Load FPGA.cmd** from the extracted ZIP. Either user
-button starts automatic fire and steers. Tap both for Nova. Hold both about
+and Python 3.11+, run **Load HDMI Sound.cmd** from the extracted ZIP for
+[stereo effects](docs/audio.md), or **Load FPGA.cmd** for video only.
+Either user button starts automatic fire and steers. Tap both for Nova. Hold both about
 one second to pause or two and a half seconds for Beacon. The optional
 **FPGA Controller.cmd** window accepts PC keys while focused. This build
-uses volatile SRAM. Reload after power loss. The TV receives video-only
-DVI signalling through the HDMI connector.
+uses volatile SRAM. Reload after power loss.
 
 **The Tang can compile its own compiler.** After loading the FPGA, close
 the controller and drop a Glimmer file such as **examples/drift.gl** onto
 **Load Cartridge.cmd**. Forge runs on the board with the PC supplying a
 word disk over USB. Drop a Studio .hex file there to load it directly.
-Reload the original with **Load FPGA.cmd**. See [Forge](docs/forge.md)
+Reload the original game with either FPGA loader. See [Forge](docs/forge.md)
 for the physical self-build and the 8,192-word cartridge limit.
 
 ## Sundiver
@@ -88,7 +88,8 @@ python -m tools.pack
 Add `--endurance` to verify every frame of the 74-million-instruction
 desktop and game recordings through both simulators and Verilog.
 The verification build leaves the board untouched. To configure volatile SRAM
-on Windows run `python -m tools.board --load`. For the controller use
+on Windows run `python -m tools.board --load-audio` for HDMI sound or
+`python -m tools.board --load` for video only. For the controller use
 `python -m tools.pad`. See [testing](docs/testing.md) for physical replays
 and the scope of the equivalence checks.
 

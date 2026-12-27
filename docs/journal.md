@@ -248,3 +248,28 @@ without registering a proprietary tool licence.
   screens. A first-open check caught the canvas drawing before its first
   layout. Fixed the initialization order and retested at 1280 and 375 CSS
   pixels wide, including pulse search, stack writes and pixel lookup.
+
+### Eight voices and an HDMI receiver
+
+* The first game image used DVI signalling. Its SFX writes reached a
+  counter on the FPGA but only the simulator made sound. Kept the tested
+  image from 0462b4b locally and built a second transmitter. The two
+  configurations share the same cartridge, display, clocks and serializers.
+* Eight voices share a signed multiplier. A time slot needs only 89 clocks.
+  This left all three free block memories available. Sending a sample on
+  every line would give 45 kHz. Sending one extra on every fifteenth line
+  produces 48 kHz. The audio clock reference repeats every 45 lines, so
+  the schedule repeats after three video frames. The counter must continue
+  across a frame boundary.
+* Replaced the browser's random noise and oscillator ramps with an integer
+  renderer. Exact agreement on 35,000 stereo samples including retriggers.
+  A receiver checked 2,764,800 RGB pixels, control periods, 4,500 recovered
+  packets and 2,400 stereo samples. A deliberate change to a valid TERC4
+  symbol was rejected by the BCH check.
+* Routing with seed 2 passed at 110.01 MHz for HDMI sound, USERCODE 9C7E,
+  with 7,106 LUT4, 5,413 DFF and 43 BSRAM. Moving the video instantiation
+  also changed the video-only route to A2E9, 112.36 MHz. Loaded both into
+  volatile SRAM in turn. Each passed 1,000 steps, 135 stores and the full
+  3,797-frame physical replay. The audio variant reported an active mixer
+  and 23 distinct sample counter readings across 24 launch frames.
+  These digital checks stop before the speakers.
