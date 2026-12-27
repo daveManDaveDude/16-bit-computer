@@ -1,0 +1,47 @@
+#studio{min-height:530px;height:calc(100vh - 162px)}
+.editor,.studioMenu{display:flex;min-height:0;flex-direction:column}
+.studioMenu .pad{overflow:auto}
+#draftFile{max-width:45%}
+.editor .panelHead #buildCart{color:#1b1510;background:var(--accent);border-color:transparent;font-weight:650}
+.editor .panelHead #buildCart:hover{background:#ffc398}
+#buildCart svg{width:14px;fill:currentColor}
+.editorFooter{display:flex;padding:10px 18px;border-top:1px solid var(--line);color:var(--pale);font:12px var(--mono)}
+.textArea{display:flex;flex:1;min-height:0;background:#13161b}
+.editorText{flex:1;position:relative;overflow:hidden}
+#syntax,#draft,#lineNumbers{font:14px/24px var(--mono);font-variant-ligatures:none;tab-size:2;white-space:pre;margin:0;padding:12px 16px;border:none}
+#syntax,#draft{position:absolute;inset:0;width:100%;height:100%}
+#syntax{overflow:hidden;pointer-events:none;color:#dce2eb}
+#syntax .keyword{color:var(--accent)}
+#syntax .numlit{color:#a6c8fc}
+#syntax .literal{color:#96dbbf}
+#syntax .comment{color:#7ca092}
+#draft{outline:none;resize:none;overflow:auto;color:transparent;background:transparent;caret-color:#ffb681;scrollbar-color:#495362 #16191e}
+#draft::selection{background:#6396b84d}
+#lineNumbers{border-right:1px solid var(--line);color:#718092;overflow:hidden;text-align:right;min-width:59px;padding-bottom:52px;user-select:none}
+#syntax:after{content:"";display:inline-block;width:48px;height:36px}
+.editorActions{display:flex;gap:8px;margin:15px 0}
+#compileInfo{margin:22px 0 12px;padding:20px 0 10px;border-block:1px solid var(--line)}
+#compilerMessage{font-size:13px;line-height:1.6;color:var(--green);white-space:pre-line;overflow-wrap:anywhere}
+#compilerMessage.error{color:#ff947d}
+#compilerStats{font-size:12px;margin:10px 0}
+#compilerStats .row{min-height:26px}
+#saveRom{font-size:12px}
+@media (max-width:1000px){
+  #tabs{margin-left:25px;gap:5px}
+  #tabs button{padding:0 10px}
+}
+@media (max-width:860px){#tabs button svg{display:none}}
+@media (max-width:790px){
+  #studio{height:auto}.editor{height:58vh;min-height:420px}
+  #tabs{margin:3px 0 0}
+}
+@media (max-width:590px){
+  #tabs button{padding:0 5px}#tabs button svg{display:none}
+  #studio .panelHead h2:first-child{display:none}
+  #studio .panelHead{gap:5px;padding:0 8px}
+  #studio .panelHead button{padding:4px 7px}
+  #lineNumbers{min-width:32px;padding-inline:5px}
+  #syntax,#draft{padding-inline:9px;font-size:13px}
+  .editorFooter{font-size:11px}
+}
+@media (forced-colors:active){#draft{color:CanvasText;background:Canvas}#syntax{display:none}}

@@ -10,7 +10,8 @@ from .web import bundle
 
 FILES = ["build/Genesis.html","build/genesis.fs","Play Sundiver.cmd","Load FPGA.cmd",
          "FPGA Controller.cmd","tools/__init__.py","tools/board.py","tools/pad.py",
-         "tools/fpga.py","tools/tang.py","docs/play.md","docs/orbit.md"]
+         "tools/fpga.py","tools/tang.py","docs/play.md","docs/orbit.md","docs/glimmer.md",
+         "docs/forge.md","docs/architecture.md","examples/hello.gl","examples/drift.gl"]
 
 
 def digest(data):
@@ -44,6 +45,8 @@ def package(output):
         "On a Tang Nano 20K use Load FPGA.cmd for volatile SRAM. Requires Windows,\r\n"
         "Python 3.11+ and the stock D2XX driver. Use FPGA Controller.cmd for PC keys.\r\n"
         "Read docs/play.md and docs/orbit.md for controls and BASIC.\r\n"
+        "Open Studio to edit Glimmer and rebuild a cartridge. See docs/forge.md.\r\n"
+        "Source and tests: https://github.com/daveManDaveDude/16-bit-computer\r\n"
         f"USERCODE {code:04X}    {len(sim['rom'])} words\r\n").encode("ascii")
     data["SHA256SUMS.txt"]="".join(digest(b)+"  "+p+"\n" for p,b in data.items()).encode("ascii")
     with ZipFile(output,"w") as z:

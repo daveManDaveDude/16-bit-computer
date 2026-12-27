@@ -1,0 +1,141 @@
+# Leaf routines use five RAM words reserved after the last procedure local.
+# Emit them after code so that forward CALLs can share a single copy.
+proc multiply_code()
+  var start, ld, st
+  start = pc
+  write_page(addresses,mul_id,start)
+  ld = 8192+allocated
+  st = 12288+allocated
+  emit(st+1)
+  emit(4)
+  emit(st)
+  emit(4096)
+  emit(st+2)
+  # Start + 5. Add multiplicand for each set bit of the multiplier.
+  emit(ld+1)
+  emit(28672+20)
+  emit(3)
+  emit(4097)
+  emit(18)
+  emit(28672+5)
+  emit(ld+2)
+  emit(3)
+  emit(ld)
+  emit(16)
+  emit(st+2)
+  emit(ld)
+  emit(3)
+  emit(4097)
+  emit(21)
+  emit(st)
+  emit(ld+1)
+  emit(3)
+  emit(4097)
+  emit(22)
+  emit(st+1)
+  emit(32768+start+5)
+  emit(ld+2)
+  emit(7)
+end
+
+proc division_code()
+  var start, ld, st
+  start = pc
+  write_page(addresses,div_id,start)
+  write_page(addresses,mod_id,start+3)
+  ld = 8192+allocated
+  st = 12288+allocated
+  # Divide and remainder share the body and set different result selectors.
+  emit(st+1)
+  emit(4096)
+  emit(32768+start+5)
+  emit(st+1)
+  emit(4097)
+  emit(st+4)
+  emit(4)
+  emit(st)
+  emit(4096)
+  emit(st+2)
+  emit(4097)
+  emit(st+3)
+  emit(ld+1)
+  emit(28672+51)
+  # Start + 14. Align divisor and bit mask without overflowing the top bit.
+  emit(ld+1)
+  emit(3)
+  emit(32)
+  emit(32768)
+  emit(18)
+  emit(28672+1)
+  emit(32768+start+37)
+  emit(ld+1)
+  emit(3)
+  emit(ld)
+  emit(29)
+  emit(28672+11)
+  emit(ld+1)
+  emit(3)
+  emit(4097)
+  emit(21)
+  emit(st+1)
+  emit(ld+3)
+  emit(3)
+  emit(4097)
+  emit(21)
+  emit(st+3)
+  emit(32768+start+14)
+  # Start + 37. Subtract once per quotient bit.
+  emit(ld)
+  emit(3)
+  emit(ld+1)
+  emit(29)
+  emit(28672+1)
+  emit(32768+start+53)
+  emit(ld)
+  emit(3)
+  emit(ld+1)
+  emit(17)
+  emit(st)
+  emit(ld+2)
+  emit(3)
+  emit(ld+3)
+  emit(19)
+  emit(st+2)
+  emit(ld+1)
+  emit(3)
+  emit(4097)
+  emit(22)
+  emit(st+1)
+  emit(ld+3)
+  emit(3)
+  emit(4097)
+  emit(22)
+  emit(st+3)
+  emit(28672+4)
+  emit(32768+start+37)
+  # Start + 65. Division by zero leaves the dividend as remainder.
+  emit(32)
+  emit(65535)
+  emit(st+2)
+  emit(ld+4)
+  emit(28672+2)
+  emit(ld)
+  emit(7)
+  emit(ld+2)
+  emit(7)
+end
+
+proc helpers()
+  if multiply_used | divide_used
+    if allocated > 4091
+      error(19)
+    end
+    if multiply_used
+      multiply_code()
+    end
+    if divide_used
+      division_code()
+    end
+    allocated = allocated+5
+  end
+end

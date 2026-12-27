@@ -143,3 +143,32 @@ without registering a proprietary tool licence.
   1,000 single steps. The game reached wave four with 4,350 points. The
   owner-confirmed HDMI and physical button check was on the earlier playable
   build. All later board checks here used the internal probe.
+
+### Bootstrapping Glimmer
+
+* I kept the Python parser and assembler as the seed and wrote a second
+  compiler in Glimmer. Its only host I/O is a word disk on INPUT/OUT. A
+  source tree, token stream and output image do not fit together in 4,096
+  work words. Moving the streams to disk leaves 1,552 static RAM words in use.
+  Explicit expression arrays keep the compiler's own recursion shallow.
+* Cross-checks exposed differences in optional LET statements, constant
+  declaration order, empty ELSE blocks and one-byte strings. Added negative
+  tests with filenames and line numbers, cyclic includes, mutual recursion
+  and seeded arithmetic expressions. The unchanged game ROM is still 6,850
+  words. Debug locations at generated control flow need not be identical.
+* The Studio editor runs the compiler on a second simulated G16. Checked a
+  deliberately unknown variable on line 2, corrected it, stepped through the
+  source mapping and rebuilt Beacon and Sundiver. Orbit accepted RUN and
+  animated the example ship. On a narrow display the editor retains a
+  scrollable workspace with the project controls below it.
+* Independently booted the compiler in Icarus with the source text as a
+  read-only disk. The compiler generated itself in 11,269,426 instructions,
+  twice. All 5,517 words matched. Its unpadded little-endian SHA-256 was
+  `092183b5dd3fd02594ee79de47c3aaf37145f8a579230f9ba9bcd64c1b4cc689`.
+  The second generation built Beacon and Sundiver in 10,720,349 instructions,
+  matching the Python seed output byte for byte. The Python G16 independently
+  agreed on the retirement counts and disk results.
+* The browser NAND engine used to allocate an array of over 5,000 wires at
+  every instruction. Rotating two buffers and copying only the trace being
+  inspected took a local Node run from about 109,000 to 135,000 instructions
+  per second. Full speed gameplay uses the instruction engine.

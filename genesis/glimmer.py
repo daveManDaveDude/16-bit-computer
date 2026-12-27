@@ -178,7 +178,7 @@ class Parser:
                     branches.append((cond, self.block()))
                     if not self.eat("elseif"):
                         break
-                otherwise = []
+                otherwise = None
                 if self.eat("else"):
                     self.eol()
                     otherwise = self.block()
@@ -516,10 +516,10 @@ class Compiler:
                     self.expr(cond)
                     self.emit("jz " + skip)
                     self.block(body)
-                    if otherwise or i+1 < len(branches):
+                    if otherwise is not None or i+1 < len(branches):
                         self.emit("jmp " + done)
                     self.mark(skip)
-                self.block(otherwise)
+                self.block(otherwise or [])
                 self.mark(done)
             elif s.kind in ("while", "for"):
                 loop, update, done = self.label(), self.label(), self.label()
@@ -667,7 +667,7 @@ def compile_file(path):
         visited.add(file)
         lines = file.read_text(encoding="utf-8").splitlines()
         for n, line in enumerate(lines, 1):
-            inc = re.fullmatch(r'\s*include\s+"([^"]+)"\s*(?:[#\x27].*)?', line, re.I)
+            inc = re.fullmatch(r'\s*include\s+"([^"]+)"\s*(?:(?:[#\x27]|//).*)?', line, re.I)
             if inc:
                 yield from expand(file.parent / inc[1])
             else:

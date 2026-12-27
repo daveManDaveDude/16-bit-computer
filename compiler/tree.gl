@@ -1,0 +1,226 @@
+# One expression tree at a time. A child is a node index, zero means absent.
+const literal = 1
+const string_lit = 2
+const scalar = 3
+const indexed = 4
+const invoke = 5
+const unary_op = 6
+const binary_op = 7
+const capacity = 128
+var tags[capacity], values[capacity], lhs[capacity], rhs[capacity], more[capacity]
+var depth, nodes, root[24], priority[24], operator[24], tail[24]
+var scope, allocated
+
+proc new_node(tag, val, left, right)
+  nodes = nodes+1
+  if nodes >= capacity
+    error(11)
+  end
+  tags[nodes] = tag
+  values[nodes] = val
+  lhs[nodes] = left
+  rhs[nodes] = right
+  more[nodes] = 0
+  return nodes
+end
+
+proc word(n)
+  return new_node(literal,n,0,0)
+end
+
+proc precedence(t)
+  if t = 124
+    return 1
+  elseif t = 94
+    return 2
+  elseif t = 38
+    return 3
+  elseif ((t >= 60) & (t <= 62)) | ((t >= op_ne) & (t <= op_ge))
+    return 4
+  elseif (t = op_shl) | (t = op_shr)
+    return 5
+  elseif (t = 43) | (t = 45)
+    return 6
+  elseif (t = 42) | (t = 47) | (t = 37)
+    return 7
+  end
+  return 0
+end
+
+proc evaluate_op(t, x, y)
+  if t = 43
+    return x+y
+  elseif t = 45
+    return x-y
+  elseif t = 42
+    return x*y
+  elseif t = 47
+    return x/y
+  elseif t = 37
+    return x%y
+  elseif t = 38
+    return x & y
+  elseif t = 124
+    return x | y
+  elseif t = 94
+    return x ^ y
+  elseif t = op_shl
+    return x << y
+  elseif t = op_shr
+    return x >> y
+  elseif t = 61
+    return x = y
+  elseif t = op_ne
+    return x != y
+  elseif t = 60
+    return x < y
+  elseif t = op_le
+    return x <= y
+  elseif t = 62
+    return x > y
+  elseif t = op_ge
+    return x >= y
+  end
+  error(12)
+end
+
+proc binary(t, a, b)
+  if (tags[a] = literal) & (tags[b] = literal)
+    return word(evaluate_op(t,values[a],values[b]))
+  end
+  return new_node(binary_op,t,a,b)
+end
+
+proc prefix(t, a)
+  if tags[a] = literal
+    if t = 45
+      return word(-values[a])
+    elseif t = 126
+      return word(~values[a])
+    elseif t = 33
+      return word(!values[a])
+    end
+    return a
+  end
+  return new_node(unary_op,t,a,0)
+end
+
+proc storage(id)
+  if fetch(scopes+scope,id)
+    return scopes+scope
+  elseif fetch(scopes,id)
+    return scopes
+  end
+  error(13)
+end
+
+proc location(id)
+  return fetch(storage(id),id)-1
+end
+
+proc variable(id, sub)
+  var bank, address, length
+  bank = storage(id)
+  address = fetch(bank,id)-1
+  length = fetch(bank,id+16384)
+  if sub
+    if tags[sub] = literal
+      if !ult(values[sub],length)
+        error(14)
+      end
+      address = address+values[sub]
+    else
+      return new_node(indexed,address,sub,0)
+    end
+  elseif length != 1
+    error(15)
+  end
+  return new_node(scalar,address,0,0)
+end
+
+proc descend(floor)
+  depth = depth+1
+  if depth >= 24
+    error(16)
+  end
+  priority[depth] = floor
+end
+
+# Explicit state arrays keep recursive argument parsing off the data stack.
+proc parse_level()
+  if eat(40)
+    descend(1)
+    parse_level()
+    root[depth] = root[depth+1]
+    need(41)
+  elseif (tok = 45) | (tok = 43) | (tok = 126) | (tok = 33)
+    operator[depth] = tok
+    next_token()
+    descend(8)
+    parse_level()
+    root[depth] = prefix(operator[depth],root[depth+1])
+  elseif eat(64)
+    root[depth] = word(location(ident()))
+  elseif tok = number_token
+    root[depth] = word(operand)
+    next_token()
+  elseif tok = string_token
+    root[depth] = new_node(string_lit,operand,0,0)
+    next_token()
+  else
+    operator[depth] = ident()
+    if eat(40)
+      root[depth] = new_node(invoke,operator[depth],0,0)
+      tail[depth] = 0
+      if !eat(41)
+        while 1
+          descend(1)
+          parse_level()
+          if tail[depth]
+            more[tail[depth]] = root[depth+1]
+          else
+            lhs[root[depth]] = root[depth+1]
+          end
+          tail[depth] = root[depth+1]
+          rhs[root[depth]] = rhs[root[depth]]+1
+          if !eat(44)
+            break
+          end
+        end
+        need(41)
+      end
+    elseif eat(91)
+      descend(1)
+      parse_level()
+      need(93)
+      root[depth] = variable(operator[depth],root[depth+1])
+    elseif fetch(const_set,operator[depth])
+      root[depth] = word(fetch(const_val,operator[depth]))
+    else
+      root[depth] = variable(operator[depth],0)
+    end
+  end
+  while precedence(tok) >= priority[depth]
+    operator[depth] = tok
+    descend(precedence(tok)+1)
+    next_token()
+    parse_level()
+    root[depth] = binary(operator[depth],root[depth],root[depth+1])
+  end
+  depth = depth-1
+end
+
+proc expression()
+  descend(1)
+  parse_level()
+  return root[1]
+end
+
+proc constant_expression()
+  var item
+  item = expression()
+  if tags[item] != literal
+    error(17)
+  end
+  return values[item]
+end

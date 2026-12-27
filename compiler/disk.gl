@@ -1,0 +1,60 @@
+# One command consists of OUT(page), OUT(address), then INPUT or OUT(data).
+# Pages 1..31 are source files. Directory records are 128 words each.
+const directory = 0
+const heap = 32
+const slots = 33
+const spelling = 34
+const reserved = 35
+const tokens = 36
+const operands = 37
+const lines = 38
+const files = 39
+const const_set = 40
+const const_val = 41
+const functions = 42
+const arities = 43
+const intrinsics = 44
+const edges = 45
+const proc_starts = 46
+const param_bases = 47
+const local_sizes = 48
+const body_starts = 49
+const addresses = 50
+const string_order = 51
+const string_loc = 52
+const builtin_args = 53
+const proc_names = 54
+const scopes = 64
+const image = 200
+const fixups = 201
+const debug_files = 202
+const debug_lines = 203
+const symbol_names = 204
+const symbol_owner = 205
+const symbol_addr = 206
+const symbol_size = 207
+const report = 255
+
+var file_id, line_no, pos, tok, operand
+var origin_file, origin_line, symbols
+
+proc write_page(bank, index, value)
+  out(bank)
+  out(index)
+  out(value)
+end
+
+proc fetch(bank, index)
+  out(bank)
+  out(index)
+  return input()
+end
+
+proc error(code)
+  write_page(report,2,code)
+  write_page(report,3,file_id)
+  write_page(report,4,line_no)
+  write_page(report,6,tok)
+  write_page(report,7,pos)
+  halt()
+end

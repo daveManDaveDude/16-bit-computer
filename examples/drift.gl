@@ -1,0 +1,36 @@
+# Drift above the Basin. Try changing the speed or the sprite.
+const speed = 2
+const ship = 0
+var x, y, dy
+
+proc draw(tile, sx, sy, pen)
+  put((tile << 9) | (sx & 511))
+  put((pen << 8) | (sy & 255))
+end
+
+proc main()
+  x = 152
+  y = 115
+  dy = 1
+  while 1
+    if keys() & 1
+      x = x-speed
+    elseif keys() & 2
+      x = x+speed
+    end
+    if x < 0
+      x = 0
+    elseif x > 304
+      x = 304
+    end
+    if (ticks() & 3) = 0
+      y = y+dy
+      if (y >= 118) | (y <= 85)
+        dy = -dy
+      end
+    end
+    draw(ship+((ticks()>>2)&1),x,y,1)
+    draw(20,152,52,7)
+    show()
+  end
+end

@@ -1,0 +1,26 @@
+# Forge. The native Glimmer compiler, itself a Glimmer program.
+# Only G16 INPUT and OUT access the host's passive word-addressed disk.
+include "disk.gl"
+include "scan.gl"
+include "tree.gl"
+include "symbols.gl"
+include "code.gl"
+include "blocks.gl"
+include "runtime.gl"
+
+proc main()
+  scan()
+  declarations()
+  generate()
+  origin_file = 0
+  origin_line = 0
+  helpers()
+  write_page(report,8,pc)
+  write_page(report,9,symbols)
+  literals()
+  relocate()
+  write_page(report,0,pc)
+  write_page(report,1,allocated)
+  write_page(report,2,0)
+  write_page(report,5,token_count)
+end

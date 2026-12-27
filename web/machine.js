@@ -132,10 +132,16 @@ class Computer {
         this.start=0;
         this.sample=this.fabric.evaluate(this).slice();
         this.previous=this.sample.slice();
+        this.captureId=(this.captureId||0)+1;
     }
     capture() {
+        // Reuse two buffers. Live gate execution can sample over 100,000
+        // instructions per second, each with thousands of individual wires.
+        const buffer=this.previous;
         this.previous=this.sample;
-        this.sample=this.fabric.evaluate(this).slice();
+        this.fabric.values=buffer;
+        this.sample=this.fabric.evaluate(this);
+        this.captureId++;
     }
     show() {
         this.front=this.back; this.back=[];
@@ -255,7 +261,7 @@ class Computer {
             if((n||!skipFirst) && breaks?.has(this.pc))return false;
             if(n===sampleAt || n===sampleAt+1) this.capture();
             this.step();
-            if(++n>150000) throw Error("Frame exceeded 150,000 instructions");
+            if(++n>=150000 && !this.halted && this.ticks===tick) throw Error("No SHOW or HALT within 150,000 instructions");
         }
         return true;
     }

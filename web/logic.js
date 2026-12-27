@@ -51,9 +51,10 @@ class LogicView {
         this.input("plus").onclick=()=>this.scale(1.25);
         this.input("prevNode").onclick=()=>{if(this.history.length)this.go(this.history.pop(),false);};
         this.input("delay").oninput=e=>{
+            const requested=+e.target.value;
             if(this.isRunning) {this.pause(true); this.update(false);}
             this.replaying=false;
-            this.seek(+e.target.value);
+            this.seek(Math.min(requested,this.events.length));
         };
         this.input("pulse").onclick=()=>{
             if(this.isRunning) this.pause(true);
@@ -166,13 +167,13 @@ class LogicView {
     }
     update(running) {
         this.isRunning=running;
-        if(this.last!==this.cpu.sample) {
+        if(this.last!==this.cpu.captureId) {
             this.replaying=false;
-            this.last=this.cpu.sample;
+            this.last=this.cpu.captureId;
             if(this.hw===this.cpu.fabric) {
-                this.base=this.cpu.previous;
-                this.events=this.hw.events(this.base,this.last);
-                this.note="PC $"+G16.hex(this.hw.read("pc",this.last));
+                this.base=this.cpu.previous.slice();
+                this.events=this.hw.events(this.base,this.cpu.sample);
+                this.note="PC $"+G16.hex(this.hw.read("pc",this.cpu.sample));
             } else {
                 const p=this.probes.sample(this.part);
                 this.base=p.before;this.events=p.events;this.note=p.note;

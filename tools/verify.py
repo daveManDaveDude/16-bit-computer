@@ -14,12 +14,15 @@ def check(*command):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--route",action="store_true",help="also synthesize and route for the Tang Nano 20K")
+    ap.add_argument("--full",action="store_true",help="bootstrap Forge and build the game on Verilog too")
     ap.add_argument("--seed",type=int,default=2)
     args = ap.parse_args()
     check(sys.executable,"-m","tools.web")
-    for name in ("simulator","desktop","gameplay"):
+    check(sys.executable,"-m","tools.bootstrap")
+    for name in ("simulator","desktop","gameplay","forge"):
         check("node",f"tests/{name}.js")
     check(sys.executable,"-m","unittest","discover","-v")
+    check(sys.executable,"-m","tools.forge_rtl",*(["--full"] if args.full else []))
     check(sys.executable,"-m","tools.prove")
     if args.route:
         build("genesis",args.seed)

@@ -6,6 +6,11 @@ produce G16 assembly. A separate two-pass assembler resolves labels and
 checks operands. The same compiler records source locations and symbols
 for the browser. No host scripting language runs the game rules.
 
+The [Forge compiler](forge.md) implements this language a second time in
+Glimmer itself. It runs on G16 and emits machine words directly. To try it,
+choose Studio and New program in Genesis.html, paste the example and press
+Ctrl + Enter. The source and memory tabs can inspect your new cartridge.
+
 ## First program
 
 ```vb
@@ -46,7 +51,7 @@ reusable drawing, number formatting, random number and controller routines.
   zero-based subscripts. Constant indices are checked at compile time. Code
   must bound dynamic indices. @name returns a RAM word address. peek(a) and
   poke(a,v) access RAM. read(a) reads ROM.
-* All assignment uses =. Parenthesized calls take comma-separated arguments.
+* All assignment uses = with an optional leading let. Parenthesized calls take comma-separated arguments.
   Procedures pass arguments by value and can return a word with return expr.
   Bare return is for procedures whose result is ignored. Procedure variables
   use static locations. The compiler saves recursive activation data on the

@@ -2,6 +2,7 @@
 (() => {
 const $=id=>document.getElementById(id);
 const icons={
+    edit:"M14 5l5 5M4 20l5-1L21 7l-5-5L4 14z M13 20h8",
     monitor:"M3 4h18v13H3z M8 21h8 M12 17v4",
     logic:"M5 5h6a7 7 0 0 1 0 14H5z M1 9h4 M1 15h4 M18 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
     code:"m8 6-6 6 6 6m8-12 6 6-6 6M14 4l-4 16",
@@ -25,7 +26,8 @@ const icons={
 const icon=name=>'<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>';
 for(const el of document.querySelectorAll("[data-icon]"))el.insertAdjacentHTML("afterbegin",icon(el.dataset.icon));
 const {hex,disasm,signed,Computer,Display}=G16;
-const cart=window.CARTRIDGE, cpu=new Computer(cart,window.FABRIC), video=new Display(cart.art);
+const original=window.CARTRIDGE, cart={...original,title:"Sundiver"};
+const cpu=new Computer(cart,window.FABRIC), video=new Display(cart.art);
 const ctx=$("screen").getContext("2d",{alpha:false});
 const img=ctx.createImageData(320,180);
 const pixels=new Uint32Array(img.data.buffer);
@@ -48,7 +50,13 @@ function bits(value,width=16,select=-1,clickable=false) {
 }
 const probes=new G16.Probes(cpu,video,cart.art);
 const logic=new LogicView(cpu,probes,v=>setRun(!v),bits);
-let skipBreak=false;
+let skipBreak=false,resumeStudio=false,inspecting=false;
+// Let a pointer reach its click target before replacing live readouts.
+document.addEventListener("pointerdown",e=>{
+    inspecting=!!e.target.closest("#readout,#watch,#words,#bits,#gateInfo,#sourceLines,#assemblyLines");
+});
+for(const name of ["pointerup","pointercancel","blur"])
+    window.addEventListener(name,()=>{inspecting=false;});
 const inputQueue=[];
 function nextCharacter() {
     if(!(cpu.output&256))inputQueue.length=0;
@@ -72,13 +80,21 @@ function setRun(val) {
     if(val&&cpu.halted){toast("CPU halted. Reset to run again.");return;}
     if(val&&!running)skipBreak=breaks.has(cpu.pc);
     running=val;clock=gateBudget=0;
+    if(tab==="studio")resumeStudio=false;
     $("power").innerHTML=icon(val?"pause":"play")+(val?"Pause":"Run");
+    $("power").title=val?"Pause simulation (F5)":"Run simulation (F5)";
     $("led").classList.toggle("paused",!val);
     $("status").textContent=cpu.halted?"Halted":val?"Running":"Paused";
     if(!running){cpu.capture();$("fps").textContent="0";}
     refresh(true);
 }
 function select(name) {
+    if(name==="studio"&&tab!=="studio"){
+        resumeStudio=running;
+        if(running)setRun(false);
+    }else if(tab==="studio"&&name!=="studio"&&resumeStudio&&!cpu.halted){
+        setRun(true);
+    }
     tab=name;
     for(const el of document.querySelectorAll(".view"))el.classList.toggle("visible",el.id===name);
     for(const el of document.querySelectorAll("[data-tab]"))el.classList.toggle("chosen",el.dataset.tab===name);
@@ -95,22 +111,27 @@ function frameComplete() {
     $("bezel").classList.toggle("basic",!!(cpu.output&256));
 }
 function next(how) {
+    resumeStudio=false;
     if(running)setRun(false);
     if(cpu.halted)return;
     cpu.keys=keys|pending;
     const old=cpu.ticks;
-    if(how==="frame") {
-        if(accurate){
-            let cap=150000;
-            while(!cpu.halted && cpu.ticks===old && --cap)cpu.gateStep();
-        } else cpu.frame(cpu.keys);
-    } else if(accurate) cpu.gateStep();
-    else {cpu.capture();cpu.step();}
+    try {
+        if(how==="frame") {
+            if(accurate){
+                let cap=150000;
+                while(!cpu.halted && cpu.ticks===old && cap-- > 0)cpu.gateStep();
+                if(!cpu.halted && cpu.ticks===old)throw Error("No SHOW or HALT within 150,000 instructions");
+            } else cpu.frame(cpu.keys);
+        } else if(accurate) cpu.gateStep();
+        else {cpu.capture();cpu.step();}
+    } catch(e) {toast(e.message);}
     if(cpu.ticks!==old)frameComplete();
-    cpu.capture();follow=true;refresh(true);
+    follow=true;setRun(false);
 }
 function restart() {
     cpu.reset();history.fill(0);keys=pending=0;lastPaint=null;inputQueue.length=0;held.clear();applyKeys();
+    $("bezel").classList.remove("basic");
     setRun(true);toast("Computer restarted");
 }
 $("power").onclick=()=>setRun(!running);
@@ -286,7 +307,7 @@ function inspector() {
           block("Live switches",["Left","Right","Fire","Flux","Pause","Desk"].map((n,i)=>row(n,keys&(1<<i)?"Closed":"Open",keys&(1<<i)?"on":"")).join(""))+
           block("Keyboard",row("Auxiliary","$"+hex(cpu.aux))+jump("logic","Inspect input pins"));
     } else if(part===1) {
-        html=block("Glimmer cartridge",row("Title","Sundiver")+row("System","Beacon 1.0")+
+        html=block("Glimmer cartridge",row("Title",escape(cart.title))+row("System",cart.symbols.task?"Beacon 1.0":"G16")+
             row("Words",cart.rom.length)+row("Address space","16K × 16"))+
             block("Program memory",row("Address","$"+hex(pc))+row("Word","$"+hex(cpu.rom[pc]))+bits(cpu.rom[pc]))+
             block("Source map",row("File",src?escape(src[0]):"runtime")+row("Line",src?src[1]:"—")+jump("code","Open source"));
@@ -310,16 +331,23 @@ function inspector() {
     $("readout").innerHTML=html;
 }
 const byLine=new Map(), assembly=new Map();
-for(const [pc,[file,n]] of Object.entries(cart.locations)){
-    const key=file+"#"+n;
-    if(!byLine.has(key))byLine.set(key,+pc);
+function indexSource(){
+    byLine.clear();assembly.clear();openFile="";
+    $("file").replaceChildren();$("variables").replaceChildren();
+    for(const [pc,[file,n]] of Object.entries(cart.locations)){
+        const key=file+"#"+n;
+        if(!byLine.has(key))byLine.set(key,+pc);
+    }
+    for(const name of Object.keys(cart.sources))$("file").add(new Option(name,name));
+    names=Object.entries(cart.symbols).sort((a,b)=>a[1][0]-b[1][0]);
+    for(const [name,[i]] of names)$("variables").add(new Option(name,i));
+    $("variables").disabled=!names.length;
 }
-for(const name of Object.keys(cart.sources))$("file").add(new Option(name,name));
 let openFile="",hotSource,hotAsm;
 function highlight(text) {
     if(text.trimStart().startsWith("#"))return '<span class="comment">'+escape(text)+'</span>';
-    return escape(text).replace(/"[^"]*"|\b(?:if|else|elseif|while|for|to|return|proc|var|const|end|break|continue|then|include|step|\d+)\b/gi,
-        token=>'<span class="'+(token[0]==='"'?"literal":/^\d/.test(token)?"numlit":"keyword")+'">'+token+'</span>');
+    return escape(text).replace(/"[^"]*"|(?:#|'|\/\/).*|\b(?:if|else|elseif|while|for|to|return|proc|var|const|let|and|or|not|xor|end|break|continue|then|include|step|0x[\da-f]+|0b[01]+|\d+)\b/gi,
+        token=>'<span class="'+(token[0]==='"'?"literal":/^[#'/]/.test(token)?"comment":/^\d/.test(token)?"numlit":"keyword")+'">'+token+'</span>');
 }
 function lineButton(pc,value) {
     return '<button '+(pc===undefined?'disabled':'data-break="'+pc+'" class="'+(breaks.has(pc)?"stop":"")+'"')+'>'+value+'</button>';
@@ -379,8 +407,8 @@ for(const id of ["sourceLines","assemblyLines"]) {
 }
 $("clearBreak").onclick=()=>{breaks.clear();for(const b of document.querySelectorAll(".stop"))b.classList.remove("stop");};
 let bank="ram",memAddr=0,pageBase=0;
-const names=Object.entries(cart.symbols).sort((a,b)=>a[1][0]-b[1][0]);
-for(const [name,[i]] of names)$("variables").add(new Option(name,i));
+let names;
+indexSource();
 const bankData=()=>cpu[bank]??cart.art[bank];
 const pageSize=128;
 function goMem(name,at) {
@@ -478,15 +506,16 @@ function loop(now) {
                     const finished=cpu.frame(keys|pending,breaks.size?breaks:null,skipBreak);
                     skipBreak=false;
                     if(!finished){breakpoint();break;}
-                    frameComplete();clock-=1;
+                    if(!cpu.halted)frameComplete();
+                    clock-=1;
                 }
             }
             if(cpu.halted)setRun(false);
-            const check=now-lastUpdate>=(tab==="machine"?118:tab==="code"?235:120);
+            const check=!inspecting&&now-lastUpdate>=(tab==="machine"?118:tab==="code"?235:120);
             if(check)lastUpdate=now;
             refresh(check);
         }
-        if(tab==="logic")logic.animate(now);
+        if(tab==="logic"&&!inspecting)logic.animate(now);
         if(now-measure>=1000) {
             $("fps").textContent=running?Math.round(frames*1000/(now-measure)):0;
             measure=now;frames=0;
@@ -494,5 +523,21 @@ function loop(now) {
     } catch(e) {console.error(e);setRun(false);toast(e.message);}
     requestAnimationFrame(loop);
 }
+function install(result,title) {
+    Object.assign(cart,result,{title});
+    cpu.rom.fill(1);cpu.rom.set(result.rom);
+    breaks.clear();skipBreak=false;
+    indexSource();
+    bank="ram";memAddr=pageBase=0;
+    $("memoryType").value="ram";$("address").value="0000";
+    $("map").children[1].querySelector("small").textContent=title;
+    $("screen").classList.remove("probing");
+    $("screen").setAttribute("aria-label",title+" running on Genesis");
+    probes.focus=null;part=2;
+    resumeStudio=false;
+    select("machine");restart();
+    toast(title+" · "+result.rom.length.toLocaleString("en-US")+" ROM words");
+}
+new Studio(original,install,highlight);
 cpu.frame();frameComplete();setRun(true);requestAnimationFrame(loop);
 })();

@@ -12,6 +12,8 @@ python -m tools.pack
 ```
 
 The first two steps can also be run as `python -m tools.verify --route`.
+Add `--full` to run the two-generation compiler bootstrap and game build on
+the Python and RTL processors as well as the JavaScript instruction engine.
 The suite does not program a connected board. The package command checks
 every synthesis input against the manifest created by that build and compares
 the simulator ROM with the hardware initialization words. It reads back
@@ -26,6 +28,8 @@ on 127.0.0.1 port 7616. The game needs no server when bundled.
 | [Core](../tests/test_core.py) | Directed and seeded programs plus boot, launch and a third frame of the compiled game run through the Python ISA, NAND circuit and Icarus RTL. Compare every retirement, address and relevant effect including stalled SHOW. |
 | [Storage](../tests/test_cells.py) | Truth tables, non-overlapping phases, unit-delay feedback, all 4096 RAM addresses, raster boundaries and button debounce. |
 | [Compiler](../tests/test_glimmer.py) | Calls, array access, recursion, flow control, unsigned arithmetic, edge cases and diagnostics. |
+| [Forge](../tests/test_forge.py) | Rebuild the compiler twice, then build the game. Compare Glimmer ROM words, symbols, data boundaries and work allocation against the Python seed. Include mutual recursion, diagnostics, cyclic includes and 144 seeded expressions. |
+| [Forge RTL](../tests/forge_tb.v) | Compile the minimal sprite on the Verilog CPU. In full mode the RTL executes both generations and builds Beacon with Sundiver. Check all words, RAM usage, data boundaries, token counts and exact retirement counts against the Python processor. |
 | [Video](../tests/test_video.py) | Compare all 57,600 logical samples from the NAND and reference renderers, then 921,600 active RTL pixels per frame for two scenes. Validate sync timing, clipping, mirroring, doubling and scan digest. |
 | [Link](../tests/test_links.py) | Decode all 65,536 ordered byte pairs, check control codes, running bias and NAND symbols against RTL. Exercise all UART bytes and framing faults. |
 | [Workbench](../tests/simulator.js) | Compare JS gate and instruction execution, RAM, stacks, live probes, delayed events and breakpoint handling. |

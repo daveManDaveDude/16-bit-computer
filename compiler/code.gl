@@ -1,0 +1,298 @@
+# G16 code generator. Fixups for forward references remain on the disk.
+const mul_id = 128
+const div_id = 129
+const mod_id = 130
+const lit_key = 4096
+var pc, last_ret, strings, multiply_used, divide_used
+var z, level, parents[24], argument[24]
+
+proc emit(instruction)
+  if pc >= 16384
+    error(25)
+  end
+  write_page(image,pc,instruction)
+  if origin_file
+    write_page(debug_files,pc,origin_file)
+    write_page(debug_lines,pc,origin_line)
+  end
+  last_ret = instruction = 7
+  pc = pc+1
+end
+
+proc load(value)
+  if ult(value,4096)
+    emit(4096+value)
+  else
+    emit(32)
+    emit(value)
+  end
+end
+
+proc call_link(id)
+  write_page(fixups,pc,id)
+  emit(49152)
+end
+
+proc string_ref(id)
+  if !fetch(string_loc,id)
+    strings = strings+1
+    write_page(string_order,strings,id)
+    write_page(string_loc,id,1)
+  end
+  emit(32)
+  write_page(fixups,pc,lit_key+id)
+  emit(0)
+end
+
+proc literals()
+  var i, id, start, c
+  for i = 1 to strings
+    id = fetch(string_order,i)
+    write_page(string_loc,id,pc)
+    start = fetch(spelling,id)
+    while 1
+      c = fetch(heap,start)
+      emit(c)
+      if !c
+        break
+      end
+      start = start+1
+    end
+  end
+end
+
+proc relocate()
+  var at, key
+  for at = 0 to pc-1
+    key = fetch(fixups,at)
+    if key >= lit_key
+      write_page(image,at,fetch(string_loc,key-lit_key))
+    elseif key
+      write_page(image,at,49152+fetch(addresses,key))
+    end
+  end
+end
+
+proc emit_binary(t)
+  if t = 43
+    emit(16)
+  elseif t = 45
+    emit(17)
+  elseif t = 38
+    emit(18)
+  elseif t = 124
+    emit(19)
+  elseif t = 94
+    emit(20)
+  elseif t = op_shl
+    emit(21)
+  elseif t = op_shr
+    emit(22)
+  elseif t = 61
+    emit(23)
+  elseif t = op_ne
+    emit(24)
+  elseif t = 60
+    emit(25)
+  elseif t = op_le
+    emit(26)
+  elseif t = 62
+    emit(27)
+  elseif t = op_ge
+    emit(28)
+  elseif t = 42
+    multiply_used = 1
+    call_link(mul_id)
+  elseif t = 47
+    divide_used = 1
+    call_link(div_id)
+  elseif t = 37
+    divide_used = 1
+    call_link(mod_id)
+  else
+    error(12)
+  end
+end
+
+proc immediate(t, right)
+  var n, power
+  if tags[right] != literal
+    return 0
+  end
+  n = values[right]
+  if (t = 43) | (t = 45)
+    if t = 45
+      n = -n
+    end
+    if (n >= -2048) & (n <= 2047)
+      if n
+        emit(24576 | (n & 4095))
+      end
+      return 1
+    end
+  elseif ((t = 61) | (t = op_ne)) & (n = 0)
+    emit(10)
+    if t = op_ne
+      emit(10)
+    end
+    return 1
+  elseif (t = 42) | (t = 47) | (t = 37)
+    if (n != 0) & ((n & (n-1)) = 0)
+      emit(3)
+      if t = 37
+        load(n-1)
+        emit(18)
+      else
+        power = 0
+        while ugt(n,1)
+          power = power+1
+          n = n>>1
+        end
+        load(power)
+        if t = 42
+          emit(21)
+        else
+          emit(22)
+        end
+      end
+      return 1
+    end
+  end
+  return 0
+end
+
+proc activation(id, restore)
+  var low, count, i
+  if !recursive[scope] | !recursive[id]
+    return
+  end
+  low = fetch(param_bases,id)
+  count = fetch(local_sizes,id)
+  if !count
+    return
+  end
+  if count + fetch(arities,id) > 32
+    error(26)
+  end
+  if restore
+    emit(5)
+    for i = low+count-1 to low step -1
+      emit(4)
+      emit(12288+i)
+    end
+    emit(6)
+  else
+    for i = low to low+count-1
+      emit(8192+i)
+      emit(3)
+    end
+  end
+end
+
+proc check_call(name, argc)
+  var id
+  if fetch(intrinsics,name)
+    if fetch(builtin_args,name) != argc
+      error(27)
+    end
+  else
+    id = fetch(functions,name)
+    if !id
+      error(28)
+    end
+    if fetch(arities,id) != argc
+      error(27)
+    end
+    activation(id,0)
+  end
+end
+
+proc finish_call(name)
+  var op, id
+  op = fetch(intrinsics,name)
+  if op = 40
+    emit(5)
+    emit(16384)
+  elseif op
+    emit(op)
+  else
+    id = fetch(functions,name)
+    call_link(id)
+    activation(id,1)
+  end
+end
+
+proc child(item)
+  if level >= 23
+    error(16)
+  end
+  parents[level] = z
+  level = level+1
+  z = item
+end
+
+proc generate_tree()
+  if tags[z] = literal
+    load(values[z])
+  elseif tags[z] = string_lit
+    string_ref(values[z])
+  elseif tags[z] = scalar
+    emit(8192+values[z])
+  elseif tags[z] = indexed
+    child(lhs[z])
+    generate_tree()
+    emit(5)
+    emit(16384+values[z])
+  elseif tags[z] = unary_op
+    child(lhs[z])
+    generate_tree()
+    if values[z] = 45
+      emit(8)
+    elseif values[z] = 126
+      emit(9)
+    elseif values[z] = 33
+      emit(10)
+    end
+  elseif tags[z] = binary_op
+    child(lhs[z])
+    generate_tree()
+    if !immediate(values[z],rhs[z])
+      emit(3)
+      child(rhs[z])
+      generate_tree()
+      emit_binary(values[z])
+    end
+  elseif tags[z] = invoke
+    check_call(values[z],rhs[z])
+    if fetch(intrinsics,values[z]) = 41
+      child(more[lhs[z]])
+      generate_tree()
+      emit(3)
+      child(lhs[z])
+      generate_tree()
+      emit(5)
+      emit(4)
+      emit(20480)
+    else
+      argument[level] = lhs[z]
+      while argument[level]
+        child(argument[level])
+        generate_tree()
+        argument[level] = more[argument[level]]
+        if argument[level] | !fetch(intrinsics,values[z])
+          emit(3)
+        end
+      end
+      finish_call(values[z])
+    end
+  else
+    error(29)
+  end
+  level = level-1
+  z = parents[level]
+end
+
+proc compile_tree(item)
+  child(item)
+  generate_tree()
+end

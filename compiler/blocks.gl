@@ -1,0 +1,221 @@
+# Structured control flow. An unpatched JMP stores the address of the
+# previous JMP to the same destination, forming a list in the output page.
+var nesting, headers[32], guards[32], exits[32], updates[32]
+var starts[32], counters[32], increments[32]
+
+proc link_jump(head)
+  var addr
+  addr = pc
+  emit(head)
+  return addr
+end
+
+proc resolve(head)
+  var prior
+  while head
+    prior = fetch(image,head)
+    write_page(image,head,32768+pc)
+    head = prior
+  end
+end
+
+proc patch_guard(at)
+  var delta
+  delta = pc-at-1
+  if delta > 2047
+    error(30)
+  end
+  write_page(image,at,28672+delta)
+end
+
+proc guard()
+  guards[nesting] = pc
+  emit(28672)
+end
+
+proc condition()
+  compile_tree(expression())
+  eat(k_then)
+  guard()
+end
+
+proc begin_block()
+  var counter, delta
+  nesting = nesting+1
+  if nesting >= 32
+    error(31)
+  end
+  headers[nesting] = tok
+  exits[nesting] = 0
+  updates[nesting] = 0
+  next_token()
+  if headers[nesting] = k_if
+    condition()
+  elseif headers[nesting] = k_while
+    starts[nesting] = pc
+    compile_tree(expression())
+    guard()
+  else
+    counter = values[variable(ident(),0)]
+    counters[nesting] = counter
+    need(61)
+    compile_tree(expression())
+    emit(12288+counter)
+    need(k_to)
+    starts[nesting] = pc
+    emit(8192+counter)
+    emit(3)
+    compile_tree(expression())
+    delta = 1
+    if eat(k_step)
+      delta = constant_expression()
+    end
+    if (delta < -2048) | (delta > 2047) | !delta
+      error(32)
+    end
+    increments[nesting] = delta
+    if delta < 0
+      emit(28)
+    else
+      emit(26)
+    end
+    guard()
+  end
+end
+
+proc alternative()
+  if headers[nesting] != k_if
+    error(33)
+  end
+  exits[nesting] = link_jump(exits[nesting])
+  patch_guard(guards[nesting])
+  if eat(k_elseif)
+    condition()
+  else
+    need(k_else)
+    headers[nesting] = k_else
+  end
+end
+
+proc finish_block()
+  var tag
+  tag = headers[nesting]
+  if (tag = k_while) | (tag = k_for)
+    resolve(updates[nesting])
+    if tag = k_for
+      emit(8192+counters[nesting])
+      emit(24576 | (increments[nesting] & 4095))
+      emit(12288+counters[nesting])
+    end
+    emit(32768+starts[nesting])
+  end
+  if tag != k_else
+    patch_guard(guards[nesting])
+  end
+  resolve(exits[nesting])
+  last_ret = 0
+  nesting = nesting-1
+end
+
+proc jump_loop()
+  var index
+  index = nesting
+  while index
+    if (headers[index] = k_for) | (headers[index] = k_while)
+      if tok = k_break
+        exits[index] = link_jump(exits[index])
+      else
+        updates[index] = link_jump(updates[index])
+      end
+      next_token()
+      return
+    end
+    index = index-1
+  end
+  error(34)
+end
+
+proc assignment()
+  var name, item, sub
+  name = ident()
+  if tok = 40
+    seek(pos-1)
+    item = expression()
+    if tags[item] != invoke
+      error(35)
+    end
+    compile_tree(item)
+    return
+  end
+  sub = 0
+  if eat(91)
+    sub = expression()
+    need(93)
+  end
+  item = variable(name,sub)
+  need(61)
+  compile_tree(expression())
+  if tags[item] = indexed
+    emit(3)
+    compile_tree(sub)
+    emit(5)
+    emit(4)
+    emit(20480+values[item])
+  else
+    emit(12288+values[item])
+  end
+end
+
+proc body()
+  var n, low
+  seek(fetch(body_starts,scope))
+  origin_file = file_id
+  origin_line = fetch(lines,fetch(proc_starts,scope))
+  write_page(addresses,scope,pc)
+  last_ret = 0
+  low = fetch(param_bases,scope)
+  for n = fetch(arities,scope)-1 to 0 step -1
+    emit(4)
+    emit(12288+low+n)
+  end
+  nesting = 0
+  while tok
+    origin_file = file_id
+    origin_line = line_no
+    nodes = 0
+    if (tok = k_if) | (tok = k_for) | (tok = k_while)
+      begin_block()
+    elseif (tok = k_elseif) | (tok = k_else)
+      alternative()
+    elseif (tok = k_break) | (tok = k_continue)
+      jump_loop()
+    elseif eat(k_return)
+      if tok != nl
+        compile_tree(expression())
+      end
+      emit(7)
+    elseif eat(k_end)
+      if !nesting
+        if !last_ret
+          emit(7)
+        end
+        eol()
+        return
+      end
+      finish_block()
+    else
+      eat(k_let)
+      assignment()
+    end
+    eol()
+  end
+  error(20)
+end
+
+proc generate()
+  call_link(main_id)
+  emit(1)
+  for scope = 1 to procedures
+    body()
+  end
+end

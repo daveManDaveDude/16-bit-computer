@@ -1,0 +1,176 @@
+# First bind globals, then parameters and static locals in source order.
+# A zero slot means unbound. RAM addresses are stored one above their value.
+var procedures, recursive[128], main_id
+
+proc declare(id, count)
+  if fetch(const_set,id) | fetch(scopes+scope,id)
+    error(18)
+  end
+  if !count | ugt(count,4096) | ugt(allocated+count,4096)
+    error(19)
+  end
+  write_page(scopes+scope,id,allocated+1)
+  write_page(scopes+scope,id+16384,count)
+  write_page(symbol_names,symbols,id)
+  write_page(symbol_owner,symbols,fetch(proc_names,scope))
+  write_page(symbol_addr,symbols,allocated)
+  write_page(symbol_size,symbols,count)
+  symbols = symbols+1
+  allocated = allocated+count
+end
+
+proc variables()
+  var name, length
+  while 1
+    nodes = 0
+    name = ident()
+    length = 1
+    if eat(91)
+      length = constant_expression()
+      need(93)
+    end
+    declare(name,length)
+    if !eat(44)
+      break
+    end
+  end
+  eol()
+end
+
+proc skip_body()
+  var level
+  level = 1
+  while level
+    if !tok
+      error(20)
+    elseif (tok = k_if) | (tok = k_while) | (tok = k_for)
+      level = level+1
+    elseif tok = k_end
+      level = level-1
+    end
+    next_token()
+  end
+  eol()
+end
+
+proc constants()
+  var name, i
+  for i = 1 to token_count
+    if fetch(tokens,i) = k_const
+      seek(i+1)
+      name = ident()
+      if fetch(const_set,name)
+        error(18)
+      end
+      need(61)
+      nodes = 0
+      write_page(const_val,name,constant_expression())
+      write_page(const_set,name,1)
+      eol()
+    end
+  end
+end
+
+proc globals()
+  var name
+  seek(1)
+  skip_lines()
+  while tok
+    if eat(k_const)
+      while tok != nl
+        next_token()
+      end
+      eol()
+    elseif eat(k_var)
+      variables()
+    elseif eat(k_proc)
+      name = ident()
+      if fetch(functions,name) | fetch(intrinsics,name)
+        error(21)
+      end
+      procedures = procedures+1
+      if procedures >= 128
+        error(22)
+      end
+      write_page(functions,name,procedures)
+      write_page(proc_names,procedures,name)
+      write_page(proc_starts,procedures,pos)
+      skip_body()
+    else
+      error(23)
+    end
+  end
+end
+
+proc parameters()
+  var first, n
+  seek(fetch(proc_starts,scope))
+  need(40)
+  first = allocated
+  write_page(param_bases,scope,first)
+  if !eat(41)
+    while 1
+      declare(ident(),1)
+      if !eat(44)
+        break
+      end
+    end
+    need(41)
+  end
+  n = allocated-first
+  write_page(arities,scope,n)
+  eol()
+  while eat(k_var)
+    variables()
+  end
+  write_page(local_sizes,scope,allocated-first)
+  write_page(body_starts,scope,pos)
+end
+
+proc graph()
+  var i, j, k, start, stop, target
+  for i = 1 to procedures
+    start = fetch(body_starts,i)
+    stop = token_count
+    if i < procedures
+      stop = fetch(proc_starts,i+1)-3
+    end
+    for j = start to stop
+      if fetch(tokens,j+1) = 40
+        target = fetch(functions,fetch(tokens,j))
+        if target
+          write_page(edges,(i<<7)+target,1)
+        end
+      end
+    end
+  end
+  # Transitive closure. Only procedures reachable from themselves save frames.
+  for k = 1 to procedures
+    for i = 1 to procedures
+      if fetch(edges,(i<<7)+k)
+        for j = 1 to procedures
+          if fetch(edges,(k<<7)+j)
+            write_page(edges,(i<<7)+j,1)
+          end
+        end
+      end
+    end
+  end
+  for i = 1 to procedures
+    recursive[i] = fetch(edges,(i<<7)+i)
+  end
+end
+
+proc declarations()
+  constants()
+  globals()
+  for scope = 1 to procedures
+    parameters()
+  end
+  scope = 0
+  main_id = fetch(functions,name_of("main"))
+  if !main_id | fetch(arities,main_id)
+    error(24)
+  end
+  graph()
+end

@@ -45,6 +45,10 @@ and on the FPGA. All graphics come from a software-generated display list.
   or resumes, F10 steps one instruction and F8 advances to the next page flip.
 * **Memory** opens named variables, work RAM, stacks, program, pattern and sky
   ROMs and display lists. Trace stored bits replays a RAM word's last write.
+* **Studio** lets you edit and build a cartridge on a second simulated G16.
+  Try Drift, then edit the full game. The [Forge compiler](docs/forge.md)
+  is written in Glimmer. Select **Forge compiler → Check compiler** to
+  rebuild it twice and compare the results in your browser.
 * **Beacon** hosts a launcher, suspended game, guide, RAM monitor and Orbit
   BASIC interpreter. Type RUN and press Enter inside Orbit to start its example.
 
@@ -77,11 +81,17 @@ on Windows run `python -m tools.board --load`. For the controller use
 `python -m tools.pad`. See [testing](docs/testing.md) for physical replays
 and the scope of the equivalence checks.
 
+With Node.js installed, `python -m tools.bootstrap examples/drift.gl` builds
+Glimmer with itself, then builds Sundiver, Beacon and the example from the
+new compiler. Run `python -m tools.forge_rtl --full` for an independent
+bootstrap with the Verilog CPU and a testbench disk.
+
 ## Inside the project
 
 | Directory | Contents |
 | --- | --- |
 | [genesis](genesis/) | NAND netlists, storage, G16 ISA, emulator, compiler, original artwork and renderers |
+| [compiler](compiler/) | Self-hosting Glimmer compiler, G16 runtime and disk protocol |
 | [rtl](rtl/) | Independently written Verilog CPU, video, memory system, inputs and board integration |
 | [software](software/) | Glimmer firmware, operating environment, interpreter and game |
 | [web](web/) | Browser CPU and NAND engines, display and interactive debugger |

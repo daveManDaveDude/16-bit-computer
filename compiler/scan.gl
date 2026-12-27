@@ -1,0 +1,406 @@
+# Tokens 1 and 2 carry integer and string operands. Punctuation is ASCII.
+# Reserved words and compound operators use 128..255. Other names start at 512.
+const number_token = 1
+const string_token = 2
+const nl = 10
+const k_const = 128
+const k_var = 129
+const k_proc = 130
+const k_if = 131
+const k_then = 132
+const k_elseif = 133
+const k_else = 134
+const k_end = 135
+const k_return = 136
+const k_while = 137
+const k_for = 138
+const k_to = 139
+const k_step = 140
+const k_break = 141
+const k_continue = 142
+const k_include = 143
+const op_ne = 144
+const op_le = 145
+const op_ge = 146
+const op_shl = 147
+const op_shr = 148
+const k_let = 149
+const first_name = 512
+var buf[128], used, name_count, heap_next, token_count
+var visited[32], parent[32], saves[32], saved_line[32], cursor, ch
+
+proc append(c)
+  if used >= 127
+    error(1)
+  end
+  buf[used] = c
+  used = used+1
+end
+
+proc equal_text(bank, start)
+  var i
+  for i = 0 to used-1
+    if fetch(bank,start+i) != buf[i]
+      return 0
+    end
+  end
+  return fetch(bank,start+used) = 0
+end
+
+proc intern()
+  var i, id, slot
+  slot = 0
+  for i = 0 to used-1
+    slot = ((slot<<5) - slot + buf[i]) & 4095
+  end
+  while 1
+    id = fetch(slots,slot)
+    if !id
+      break
+    end
+    if equal_text(heap,fetch(spelling,id))
+      return id
+    end
+    slot = (slot+1) & 4095
+  end
+  if (name_count >= 3072) | ugt(heap_next,65406)
+    error(2)
+  end
+  id = name_count + first_name
+  name_count = name_count+1
+  write_page(slots,slot,id)
+  write_page(spelling,id,heap_next)
+  for i = 0 to used-1
+    write_page(heap,heap_next,buf[i])
+    heap_next = heap_next+1
+  end
+  write_page(heap,heap_next,0)
+  heap_next = heap_next+1
+  return id
+end
+
+proc name_of(p)
+  used = 0
+  while read(p)
+    append(read(p))
+    p = p+1
+  end
+  return intern()
+end
+
+proc keyword(s,kind)
+  write_page(reserved,name_of(s),kind)
+end
+
+proc builtin(s,code,n)
+  var id
+  id = name_of(s)
+  write_page(intrinsics,id,code)
+  write_page(builtin_args,id,n)
+end
+
+proc vocabulary()
+  keyword("const",k_const)
+  keyword("var",k_var)
+  keyword("proc",k_proc)
+  keyword("if",k_if)
+  keyword("then",k_then)
+  keyword("elseif",k_elseif)
+  keyword("else",k_else)
+  keyword("end",k_end)
+  keyword("return",k_return)
+  keyword("while",k_while)
+  keyword("for",k_for)
+  keyword("to",k_to)
+  keyword("step",k_step)
+  keyword("break",k_break)
+  keyword("continue",k_continue)
+  keyword("include",k_include)
+  keyword("let",k_let)
+  keyword("or",124)
+  keyword("xor",94)
+  keyword("and",38)
+  keyword("not",33)
+  builtin("halt",1,0)
+  builtin("show",2,0)
+  builtin("keys",11,0)
+  builtin("ticks",12,0)
+  builtin("read",13,1)
+  builtin("put",14,1)
+  builtin("sfx",15,1)
+  builtin("ult",29,2)
+  builtin("ugt",30,2)
+  builtin("sar",31,2)
+  builtin("input",33,0)
+  builtin("out",34,1)
+  builtin("peek",40,1)
+  builtin("poke",41,2)
+end
+
+proc advance()
+  ch = fetch(file_id,cursor)
+  cursor = cursor+1
+  if !cursor
+    error(3)
+  end
+end
+
+proc enter_file(id)
+  if visited[id]
+    return
+  end
+  visited[id] = 1
+  parent[id] = file_id
+  saves[id] = cursor
+  saved_line[id] = line_no
+  cursor = 0
+  file_id = id
+  line_no = 1
+  advance()
+end
+
+proc quote()
+  used = 0
+  advance()
+  while ch != 34
+    if (ch = 0) | (ch = nl)
+      error(4)
+    end
+    if ugt(ch,255)
+      error(37)
+    end
+    append(ch)
+    advance()
+  end
+  advance()
+end
+
+proc include_source()
+  var i
+  if token_count
+    if fetch(tokens,token_count) != nl
+      error(5)
+    end
+  end
+  while (ch = 32) | (ch = 9)
+    advance()
+  end
+  if ch != 34
+    error(5)
+  end
+  quote()
+  while (ch = 32) | (ch = 9)
+    advance()
+  end
+  if (ch != 0) & (ch != nl) & (ch != 35) & (ch != 39)
+    if (ch != 47) | (fetch(file_id,cursor) != 47)
+      error(9)
+    end
+  end
+  while ch
+    if ch = nl
+      break
+    end
+    advance()
+  end
+  for i = 1 to fetch(directory,0)
+    if equal_text(directory,i<<7)
+      enter_file(i)
+      return
+    end
+  end
+  error(6)
+end
+
+proc token(t,n)
+  if token_count >= 32760
+    error(7)
+  end
+  token_count = token_count+1
+  write_page(tokens,token_count,t)
+  write_page(operands,token_count,n)
+  write_page(lines,token_count,line_no)
+  write_page(files,token_count,file_id)
+end
+
+proc lower(c)
+  if (c >= 65) & (c <= 90)
+    return c+32
+  end
+  return c
+end
+
+proc digit(c)
+  return (c >= 48) & (c <= 57)
+end
+
+proc letter(c)
+  c = lower(c)
+  return ((c >= 97) & (c <= 122)) | (c = 95)
+end
+
+proc integer_literal()
+  var radix, value, d, count
+  value = 0
+  count = 0
+  radix = 10
+  if ch = 48
+    advance()
+    if lower(ch) = 120
+      radix = 16
+      advance()
+    elseif lower(ch) = 98
+      radix = 2
+      advance()
+    else
+      count = 1
+    end
+  end
+  while 1
+    d = lower(ch)
+    if digit(d)
+      d = d-48
+    elseif (d >= 97) & (d <= 102)
+      d = d-87
+    else
+      break
+    end
+    if d >= radix
+      error(8)
+    end
+    if ((radix = 16) & ugt(value,4095)) | ((radix = 2) & ugt(value,32767))
+      error(8)
+    end
+    if (radix = 10) & (ugt(value,6553) | ((value = 6553) & (d > 5)))
+      error(8)
+    end
+    value = value*radix+d
+    count = count+1
+    advance()
+  end
+  if !count
+    error(8)
+  end
+  token(number_token,value)
+end
+
+proc scan()
+  var id, kind, c, prev
+  vocabulary()
+  file_id = 0
+  enter_file(1)
+  while file_id
+    if !ch
+      token(nl,0)
+      prev = file_id
+      file_id = parent[prev]
+      line_no = saved_line[prev]
+      if file_id
+        cursor = saves[prev]-1
+        advance()
+      end
+    elseif ch = nl
+      token(nl,0)
+      line_no = line_no+1
+      advance()
+    elseif ult(ch,33)
+      advance()
+    elseif (ch = 35) | (ch = 39) | ((ch = 47) & (fetch(file_id,cursor) = 47))
+      while (ch != 0) & (ch != nl)
+        advance()
+      end
+    elseif ch = 34
+      quote()
+      token(string_token,intern())
+    elseif digit(ch)
+      integer_literal()
+    elseif letter(ch)
+      used = 0
+      while letter(ch) | digit(ch)
+        append(lower(ch))
+        advance()
+      end
+      id = intern()
+      kind = fetch(reserved,id)
+      if kind = k_include
+        include_source()
+      elseif kind
+        token(kind,0)
+      else
+        token(id,0)
+      end
+    else
+      if ugt(ch,127)
+        error(36)
+      end
+      c = ch
+      advance()
+      if (c = 60) & (ch = 60)
+        c = op_shl
+        advance()
+      elseif (c = 62) & (ch = 62)
+        c = op_shr
+        advance()
+      elseif (c = 60) & (ch = 61)
+        c = op_le
+        advance()
+      elseif (c = 62) & (ch = 61)
+        c = op_ge
+        advance()
+      elseif ((c = 33) & (ch = 61)) | ((c = 60) & (ch = 62))
+        c = op_ne
+        advance()
+      elseif (c = 61) & (ch = 61)
+        advance()
+      end
+      token(c,0)
+    end
+  end
+end
+
+proc seek(index)
+  pos = index
+  tok = fetch(tokens,pos)
+  operand = fetch(operands,pos)
+  line_no = fetch(lines,pos)
+  file_id = fetch(files,pos)
+end
+
+proc next_token()
+  seek(pos+1)
+end
+
+proc eat(kind)
+  if tok = kind
+    next_token()
+    return 1
+  end
+  return 0
+end
+
+proc need(kind)
+  if !eat(kind)
+    error(9)
+  end
+end
+
+proc skip_lines()
+  while tok = nl
+    next_token()
+  end
+end
+
+proc eol()
+  need(nl)
+  skip_lines()
+end
+
+proc ident()
+  var id
+  if tok < first_name
+    error(10)
+  end
+  id = tok
+  next_token()
+  return id
+end

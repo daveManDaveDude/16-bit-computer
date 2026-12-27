@@ -7,6 +7,7 @@
 <title>Genesis 16 · Sundiver</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="panels.css">
+<link rel="stylesheet" href="studio.css">
 </head>
 <body>
 <header id="header">
@@ -19,6 +20,7 @@
     <button data-tab="logic" data-icon="logic">Logic</button>
     <button data-tab="code" data-icon="code">Source</button>
     <button data-tab="memory" data-icon="grid">Memory</button>
+    <button data-tab="studio" data-icon="edit">Studio</button>
   </nav>
   <div class="headEnd"><span class="led" id="led"></span><span id="status">Running</span>
     <button id="help" class="square" data-icon="help" title="Keys and help (?)" aria-label="Keys and help"></button></div>
@@ -120,6 +122,43 @@
       <div class="pad"><div id="wordInfo"></div><button class="jump" id="traceWord">Trace stored bits ↗</button><label>Glimmer symbol<select id="variables"></select></label><div id="watch"></div></div>
     </aside>
   </section>
+  <section class="view" id="studio">
+    <div class="panel editor">
+      <div class="panelHead">
+        <h2>Glimmer</h2>
+        <select id="draftFile" aria-label="Editing file"></select>
+        <span class="flex"></span>
+        <button id="saveText" title="Save current file">Save .gl</button>
+        <button id="buildCart" data-icon="play">Build &amp; play</button>
+      </div>
+      <div class="textArea">
+        <pre id="lineNumbers" aria-hidden="true"></pre>
+        <div class="editorText">
+          <pre id="syntax" aria-hidden="true"></pre>
+          <textarea id="draft" aria-label="Glimmer source code" wrap="off" spellcheck="false" autocorrect="off" autocapitalize="none" autocomplete="off"></textarea>
+        </div>
+      </div>
+      <div class="editorFooter"><span id="cursor"></span><span class="flex"></span><span>Ctrl + Enter to build</span></div>
+    </div>
+    <aside class="panel studioMenu">
+      <div class="panelHead"><span class="led small"></span><h2>Forge compiler</h2></div>
+      <div class="pad">
+        <label>Project<select id="project"></select></label>
+        <div class="note" id="projectNote"></div>
+        <div class="editorActions">
+          <input type="file" id="localSource" accept=".gl,text/plain" multiple hidden>
+          <button id="openText">Open .gl</button><button id="loadDefault">Play original</button>
+        </div>
+        <section id="compileInfo" role="status" aria-live="polite">
+          <div class="eyebrow">Build output</div>
+          <div id="compilerMessage"></div>
+          <div id="compilerStats"></div>
+          <button id="saveRom" class="jump" hidden>Save compiled ROM ↗</button>
+        </section>
+        <div class="note">Forge runs as G16 instructions on a second simulated processor. Builds stay in this browser tab. Save your edits before closing.</div>
+      </div>
+    </aside>
+  </section>
 </main>
 <dialog id="instructions">
   <div class="panelHead"><h2>Genesis 16</h2><span class="flex"></span><button class="square" id="close" data-icon="cross" aria-label="Close"></button></div>
@@ -133,13 +172,17 @@
   <p>Pick a component on the system bus. Logic lets you follow any CPU signal to its inputs. Replay shows one unit of delay per NAND. The instruction engine probes adjacent instructions at a rotating point in each frame. The slower NAND engine evaluates every gate on every instruction.</p>
   <p>Choose Display and Probe a pixel to trace a sprite through the colour mixer. Select TMDS lane to see the encoded output. Memory → Trace stored bits replays the last write to that RAM word.</p>
   <p>Pause the simulator with F5, step with F10, or advance a frame with F8. F opens full screen. M toggles sound effects. The console keeps running while you inspect it.</p>
+  <h3>Write a cartridge</h3>
+  <p>Open Studio to edit the Drift demo or Sundiver. Ctrl + Enter compiles and runs the program. Play original returns to Sundiver. Select the Forge project and Check compiler to rebuild the compiler twice and compare every word.</p>
   </div>
 </dialog>
 <div id="toast" role="status"></div>
 <script src="../build/cartridge.js"></script>
 <script src="machine.js"></script>
+<script src="drive.js"></script>
 <script src="probes.js"></script>
 <script src="logic.js"></script>
+<script src="studio.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
