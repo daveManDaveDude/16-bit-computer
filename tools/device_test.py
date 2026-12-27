@@ -65,6 +65,9 @@ def main():
     image="genesis-audio.fs" if args.load_audio else "genesis.fs"
     loading=args.load or args.load_audio
     with connect(args.serial,BUILD/image if loading else None) as board:
+        if args.load_audio:
+            from .hdmi import enable_game_audio
+            enable_game_audio(board)
         if not loading and board.read(cart["symbols"]["task"][0])!=0:
             raise RuntimeError("Return to the title before a device test. It resets the machine.")
         check_steps(board,cart)

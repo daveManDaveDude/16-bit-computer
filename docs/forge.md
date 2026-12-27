@@ -37,8 +37,9 @@ for syntax and the [display reference](architecture.md) for the word format.
 ## Compile on the Tang Nano 20K
 
 The Windows package contains a prebuilt Forge ROM, all of its Glimmer
-source and the game sources. Load the FPGA, close FPGA Controller, then
-use **Load Cartridge.cmd**. Choose a .gl file to compile on the Tang, or
+source and the game sources. Close FPGA Controller, run **Load FPGA.cmd**
+for the A2E9 Workshop image, then use **Load Cartridge.cmd**. The 19F8
+HDMI sound image has a fixed cartridge. Choose a .gl file to compile on the Tang, or
 choose a Studio .hex file to run a finished cartridge. The physical build
 has 8,192 program words and 4,096 work words. The graphics memories stay
 in place. Changing cartridges clears work RAM, scores and game state.

@@ -1,6 +1,6 @@
 // Run three entire 720p fields. Check decoded RGB and control intervals
-// here. Hand off the 64 raw island words per line to the Python receiver.
-module av_tb;
+// here. Hand off 32 or 64 raw island words per line to the Python receiver.
+module av_tb #(parameter [7:0] MODE=8'h8e);
     reg clk=0,osc=0,reset=1,fire=0;
     reg [15:0] command=0;
     always #4 clk=!clk;
@@ -24,7 +24,10 @@ module av_tb;
     always @(negedge clk) if(!reset && x==0 && y==719)request=!request;
     wire [29:0] symbols;
     wire [11:0] meter;
-    av_link dut(clk,reset,x,y,rgb,active,ho,vo,osc,reset,fire,command,symbols,meter);
+    reg strobe=0;
+    reg [15:0] control_word=0;
+    av_link #(.START_MODE(MODE)) dut(clk,reset,x,y,rgb,active,ho,vo,osc,reset,fire,command,
+                                      strobe,control_word,symbols,meter);
 
     task effect;
         input [15:0] code;
@@ -66,7 +69,7 @@ module av_tb;
             endcase
         end
     endfunction
-    integer fd,cycle,h,v,line_no,frames;
+    integer fd,cycle,h,v,line_no,frames,slot,tail;
     reg hori,vert,coming,seen_level;
     reg [29:0] expected;
     reg [23:0] colour;
@@ -93,7 +96,9 @@ module av_tb;
             line_no=cycle/1650;
             v=(line_no+720)%750;
             hori=h>=1390 && h<1430;
-            vert=v>=725 && v<730;
+            vert=MODE[2] && h>=1390 ? v>=724 && v<729 : v>=725 && v<730;
+            slot=h+(MODE[3]?128:0);
+            tail=MODE[0] || v==720 || v==721 || line_no%45==2 ? 1504 : 1472;
             coming=((v+1)%750)<720;
             if(meter[10:8]>0)seen_level=1;
             if(meter[11]!==1)$fatal(1,"Sound marker");
@@ -104,13 +109,13 @@ module av_tb;
                 if(overrun || page!==(1-(line_no/750)%2)) $fatal(1,"Page timing %d",page);
                 if(colour!==pixels[page*57600+(v/4)*320+h/4])
                     $fatal(1,"RGB %d %d %h",h,v,colour);
-            end else if(h>=1440 && h<=1503) begin
+            end else if(slot>=1440 && slot<tail) begin
                 $fdisplay(fd,"%08h",symbols);
             end else begin
                 expected={10'h354,10'h354,control(vert,hori)};
-                if(h>=1430 && h<=1437)
+                if(slot>=1430 && slot<=1437)
                     expected={10'h0ab,10'h0ab,control(vert,hori)};
-                if(h==1438 || h==1439 || h==1504 || h==1505)
+                if(slot==1438 || slot==1439 || slot==tail || slot==tail+1)
                     expected={10'h133,10'h133,vert?10'h163:10'h28e};
                 if(h>=1640 && h<=1647 && coming)
                     expected={10'h354,10'h0ab,control(vert,hori)};

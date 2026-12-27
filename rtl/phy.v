@@ -19,24 +19,34 @@ module video_link(input clk, input fast_clk, input reset, input [23:0] rgb,
                   input de, input hs, input vs,
 `ifdef GENESIS_AUDIO
                   input [10:0] col, input [9:0] row, input osc, input clear,
-                  input fire, input [15:0] data, output [11:0] meter,
+                  input fire, input [15:0] data, input strobe, input [15:0] control, output [11:0] meter,
 `endif
                   output [3:0] video_p, output [3:0] video_n);
     wire [39:0] symbols;
     wire [3:0] serial;
     assign symbols[39:30] = 10'b1111100000;
 `ifdef GENESIS_AUDIO
-    av_link link(clk,reset,col,row,rgb,de,hs,vs,osc,clear,fire,data,symbols[29:0],meter);
+    av_link link(clk,reset,col,row,rgb,de,hs,vs,osc,clear,fire,data,strobe,control,symbols[29:0],meter);
 `else
     tmds blue(clk, rgb[7:0], de, {vs,hs}, symbols[9:0]);
     tmds green(clk, rgb[15:8], de, 2'b00, symbols[19:10]);
     tmds red(clk, rgb[23:16], de, 2'b00, symbols[29:20]);
 `endif
+`ifdef GENESIS_AUDIO
+    // Hold the four serializers in reset together. Release from a
+    // dedicated register on the opposite edge of the parallel clock.
+    reg [3:0] hold_tx=4'hf;
+    always @(negedge clk) hold_tx <= {hold_tx[2:0],reset};
+`endif
     genvar n;
     generate
         for (n=0; n<4; n=n+1) begin : lane
             wire [9:0] bits = symbols[n*10 +: 10];
+`ifdef GENESIS_AUDIO
+            OSER10 ser(.PCLK(clk), .FCLK(fast_clk), .RESET(hold_tx[3]), .Q(serial[n]),
+`else
             OSER10 ser(.PCLK(clk), .FCLK(fast_clk), .RESET(reset), .Q(serial[n]),
+`endif
                        .D0(bits[0]), .D1(bits[1]), .D2(bits[2]), .D3(bits[3]),
                        .D4(bits[4]), .D5(bits[5]), .D6(bits[6]), .D7(bits[7]),
                        .D8(bits[8]), .D9(bits[9]));

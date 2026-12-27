@@ -21,6 +21,10 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
     wire [15:0] command;
     wire change;
     reg [111:0] snapshot=0;
+`ifdef GENESIS_AUDIO
+    // The TV build keeps the short debug port and fixes the cartridge in ROM.
+    probe #(.WIDTH(128),.COMMAND(16)) scope({16'h4716,snapshot},command,change);
+`else
     // A short 128-bit scan still reads the legacy low words and writes
     // the top 16 command bits. Extended scans carry a 32-word sector.
     wire [639:0] wide_view;
@@ -28,6 +32,7 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
     wire [511:0] response;
     probe #(.WIDTH(768),.COMMAND(560)) scope({wide_view,16'h4716,snapshot},
         {command,response_id,response_check,response}, change);
+`endif
     reg [2:0] toggle=0;
     reg [3:0] power=0;
     reg [1:0] k1=0, k2=0, buttons=0;
@@ -63,7 +68,7 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
     wire [11:0] meter;
     reg [11:0] audio1, audio2;
     video_link hdmi(clk,fast,reset,rgb,active,ho,vo,col,row,osc,boot || loading,
-                    audio_write,a,meter,video_p,video_n);
+                    audio_write,a,event_ready,command,meter,video_p,video_n);
     always @(posedge osc) begin
         audio1 <= meter;
         audio2 <= audio1;
@@ -102,9 +107,19 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
     wire [15:0] controls = {8'd0,external_keys | {1'b0, |buttons,4'd0,buttons}};
     wire [13:0] upload_addr;
     wire [15:0] upload_data, readback, disk_input;
+`ifdef GENESIS_AUDIO
+    assign loading=0;
+    assign upload=0;
+    assign upload_addr=0;
+    assign upload_data=0;
+    assign disk_mode=0;
+    assign waiting=0;
+    assign disk_input=0;
+`else
     workshop station(osc,boot,event_ready,command,response_id,response_check,response,
         wide_view,loading,upload,upload_addr,upload_data,readback,
         retire,send,ir,a,halted,disk_mode,waiting,disk_input);
+`endif
     computer system_bus(osc,boot || loading,running && !waiting,controls,
         disk_mode ? disk_input : {8'd0,ascii},
         page,request,list_write,list_addr,list_data,objects,style,inspect,inspected,

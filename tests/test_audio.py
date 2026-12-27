@@ -9,6 +9,7 @@ from genesis.video import render
 from tools.build import cartridge
 from tools.pad_audio import voice
 from tools.fpga import BUILD, run
+from tools.hdmi import PROFILES, line
 
 TERC4 = {int(bits, 2):i for i,bits in enumerate((
     "1010011100 1001100011 1011100100 1011100010 "
@@ -18,9 +19,9 @@ TERC4 = {int(bits, 2):i for i,bits in enumerate((
 ).split())}
 
 
-def simulate(name, sources):
+def simulate(name, sources, *extra):
     run(["iverilog", "-g2012", "-s", name+"_tb", "-o", "build/"+name+".vvp",
-         *["rtl/"+s+".v" for s in sources], "tests/"+name+"_tb.v"])
+         *extra,*["rtl/"+s+".v" for s in sources], "tests/"+name+"_tb.v"])
     return run(["vvp", "build/"+name+".vvp"])
 
 
@@ -62,6 +63,23 @@ class SoundTests(unittest.TestCase):
     def test_voices(self):
         self.assertIn("PASS 35,000",simulate("effects",["effects"]))
 
+    def test_link_switch(self):
+        self.assertIn("PASS mode",simulate("switch",["av"]))
+
+    def test_blanking(self):
+        # An independent Python source builds wire words from packet fields.
+        # Include positive and negative VSYNC edges and the first two visible rows.
+        rows=32
+        with (BUILD/"blank.hex").open("w") as output:
+            print(len(PROFILES),rows,file=output)
+            for mode in PROFILES.values():
+                print(f"{mode:02x}",file=output)
+                for i in range(rows):
+                    words=line(mode,i)
+                    self.assertEqual(len(words),370)
+                    output.write("".join(f"{word:08x}\n" for word in words))
+        self.assertIn("PASS ",simulate("blank",["video","effects","av"]))
+
     def test_controller_pcm(self):
         # The controller's independent, standard-library PCM generator.
         # The last two words in each JS voice vector are left and right.
@@ -102,22 +120,24 @@ class SoundTests(unittest.TestCase):
         (BUILD/"av-lists.hex").write_text("".join(f"{x:08x}\n" for x in lists))
         (BUILD/"av-pixels.hex").write_text("".join(f"{x:06x}\n" for x in colours))
         self.assertIn("PASS video",simulate("av",["video","display","effects","av"]))
-        self.check_stream()
+        self.check_stream(compact=True)
 
-    def check_stream(self):
+    def check_stream(self, compact=False):
         words=[int(s,16) for s in (BUILD/"islands.hex").read_text().splitlines()]
         samples=[int(s[2:],16) for s in (BUILD/"av-pcm.hex").read_text().splitlines()]
-        self.assertEqual(len(words),2250*64)
+        self.assertEqual(len(words),(2250+56)*32 if compact else 2250*64)
         self.assertEqual(len(samples),2400)
         counts=Counter()
         stamps=[]
         audio=[]
         count=0
+        start=0
         for i in range(2250):
             v=(720+i)%750
             vs=725<=v<730
-            for offset in (0,32):
-                begin=64*i+offset
+            pair = not compact or i%45==2 or v in (720,721)
+            for offset in ((0,32) if pair else (0,)):
+                begin=start+offset
                 head,parts=receive(words[begin:begin+32],vs,offset==0)
                 data=b''.join(parts)
                 kind=head[0]
@@ -170,9 +190,10 @@ class SoundTests(unittest.TestCase):
                         self.assertFalse(any(data[2:]))
                 else:
                     self.assertEqual(head+data,bytes(31))
+            start+=64 if pair else 32
             self.assertLess(abs(count-16*(i+1)/15),1)
         self.assertEqual(count,len(samples))
-        self.assertEqual(counts,{2:2250,0x82:3,0x84:3,1:50,0:2194})
+        self.assertEqual(counts,Counter({2:2250,0x82:3,0x84:3,1:50,0:0 if compact else 2194}))
         self.assertEqual(stamps,list(range(2,2250,45)))
         # Drive the independent NAND encoder from PCM and position only.
         # All 72,000 three-lane symbols must match the raw RTL transmission.

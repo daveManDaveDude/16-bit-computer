@@ -66,6 +66,13 @@ def build(name, seed=2):
     hashes = {path:sha(path) for path in inputs}
     run(["yosys", "-p", f"read_verilog -sv {options}{sources}; synth_gowin -top top -json {out}.json"],
         name + "-synth.log")
+    if audio:
+        # Keep the HDMI divider at the site used by both TV-tested
+        # routes. Only constrain the extra audio build. The existing
+        # video-only layout already uses this site with its default seed.
+        circuit=json.loads((ROOT/(out+".json")).read_bytes())
+        circuit['modules']['top']['cells']['clocks.divider']['attributes']['BEL']='X28Y54/CLKDIV_HCLK1_SECT0'
+        (ROOT/(out+".json")).write_text(json.dumps(circuit),encoding='ascii')
     run(["nextpnr-himbaechel", "--json", out + ".json", "--write", out + "-routed.json",
          "--device", "GW2AR-LV18QN88C8/I7", "--vopt", "family=GW2A-18C",
          "--vopt", "cst=rtl/tang.cst", "--freq", "74.25", "--seed", str(seed),

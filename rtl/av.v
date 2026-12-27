@@ -4,6 +4,7 @@
 // Two 32-character packets per line. Shift the header LSB first, then
 // emit the residue. Body lanes take two consecutive bits per clock.
 module av_packets(input clk, input [10:0] h, input [9:0] v, input [5:0] line_id,
+                  input pcm, info,
                   input ready, input signed [15:0] left, right, input reset,
                   output header_bit, output [3:0] even_bits, odd_bits);
     reg [7:0] channel_index;
@@ -80,18 +81,21 @@ module av_packets(input clk, input [10:0] h, input [9:0] v, input [5:0] line_id,
             // The unused second packet is explicitly a Null packet.
             hdr<=0;
             body0<=0;body1<=0;body2<=0;body3<=0;
-            if(h==1439 && full) begin
+            if(h==1439 && !pcm && info && v==720) begin
+                hdr<=24'h0d0282;
+                body0<=AVI;
+            end else if(h==1439 && full && pcm) begin
                 hdr <= {2'b00,b1,b0,4'b0000,6'b000000,second,1'b1,8'h02};
                 body0 <= s0;
                 body1 <= s1;
-            end else if(h==1471) begin
+            end else if(h==1471 && pcm) begin
                 if(line_id==2) begin
                     hdr<=24'h000001;
                     body0<=ACR;body1<=ACR;body2<=ACR;body3<=ACR;
-                end else if(v==720) begin
+                end else if(info && v==720) begin
                     hdr<=24'h0d0282;
                     body0<=AVI;
-                end else if(v==721) begin
+                end else if(info && v==721) begin
                     hdr<=24'h0a0184;
                     body0<=AIF;
                 end
@@ -110,7 +114,8 @@ endmodule
 
 // Inputs h, v and sync here have the same phase as the 24-bit pixel.
 module av_stream(input clk, input reset, input [10:0] h, input [9:0] v,
-                 input [23:0] rgb, input de, input hs, input vs,
+                 input [23:0] rgb, input de, input hs, input raster_vs,
+                 input [7:0] mode, input [7:0] elapsed,
                  input quiet, input trigger, input [15:0] command,
                  output reg [29:0] symbols, output [11:0] meter);
     reg [5:0] line_id;
@@ -120,16 +125,28 @@ module av_stream(input clk, input reset, input [10:0] h, input [9:0] v,
     wire sample = h==320 || (extra && h==920);
     wire ready;
     wire signed [15:0] left,right;
-    effects sound(clk,reset,trigger && !quiet,command,sample,ready,left,right);
+    // Brief launch and blaster effects on request during a display test.
+    // They exercise the normal mixer without pressing keys or changing the ROM.
+    wire demo = mode[6] && h==16 && v==720 &&
+                (elapsed==0 || elapsed==28 || elapsed==40);
+    effects sound(clk,reset,(trigger || demo) && !quiet,
+                  demo ? (elapsed==0 ? 16'd5 : 16'd1) : command,sample,ready,left,right);
     wire signed [15:0] out_l = quiet ? 16'sd0 : left;
     wire signed [15:0] out_r = quiet ? 16'sd0 : right;
     wire bit_h;
     wire [3:0] even_bits,odd_bits;
-    av_packets packets(clk,h,v,line_id,ready,out_l,out_r,reset,bit_h,even_bits,odd_bits);
+    // The early slot ends before the positive edge of HSYNC. Both
+    // locations start on a 32-character boundary.
+    wire [10:0] slot = mode[3] ? h+11'd128 : h;
+    wire hdmi = |mode[1:0];
+    wire pcm = mode[1] && !mode[5];
+    wire info = !mode[4];
+    wire vs = mode[2] ? (h>=1390 ? v>=724 && v<729 : raster_vs) : raster_vs;
+    av_packets packets(clk,slot,v,line_id,pcm,info,ready,out_l,out_r,reset,bit_h,even_bits,odd_bits);
     reg [7:0] samples;
     reg [2:0] level;
     wire [15:0] magnitude = out_l[15] ? ~out_l : out_l;
-    assign meter = {1'b1,level,samples};
+    assign meter = {pcm,level,samples};
     always @(posedge clk) begin
         if(reset) begin
             line_id <= 0;
@@ -156,16 +173,19 @@ module av_stream(input clk, input reset, input [10:0] h, input [9:0] v,
             endcase
         end
     endfunction
-    wire next_video = v<719 || v==749;
+    wire next_video = hdmi && (v<719 || v==749);
     wire video_pre = h>=1640 && h<1648 && next_video;
     wire video_guard = h>=1648 && next_video;
-    wire data_pre = h>=1430 && h<1438;
-    wire data_guard = (h>=1438 && h<1440) || (h>=1504 && h<1506);
-    wire data_body = h>=1440 && h<1504;
+    wire island = hdmi && !mode[5] && (pcm || v==720);
+    wire two = pcm && (mode[0] || line_id==2 || (info && (v==720 || v==721)));
+    wire [10:0] tail = two ? 11'd1504 : 11'd1472;
+    wire data_pre = island && slot>=1430 && slot<1438;
+    wire data_guard = island && ((slot>=1438 && slot<1440) || (slot>=tail && slot<tail+2));
+    wire data_body = island && slot>=1440 && slot<tail;
     // D3 on channel 0 delimits the whole island. Only the first
     // character after the leading guard is zero, including across
     // the packet boundary at 1472 (HDMI Figure 5-3).
-    wire continuation = h!=1440;
+    wire continuation = slot!=1440;
     wire [29:0] main;
     tmds blue(clk,rgb[7:0],de,{vs,hs},main[9:0]);
     tmds green(clk,rgb[15:8],de,{1'b0,video_pre||data_pre},main[19:10]);
@@ -188,9 +208,11 @@ endmodule
 
 // Vesper delays picture and sync by four clocks. Delay the independent
 // raster coordinates by the same amount for the HDMI blanking scheduler.
-module av_link(input clk, input reset, input [10:0] x, input [9:0] y,
+module av_link #(parameter [7:0] START_MODE=0)(
+               input clk, input reset, input [10:0] x, input [9:0] y,
                input [23:0] rgb, input de, input hs, input vs,
                input osc, input clear, input fire, input [15:0] data,
+               input strobe, input [15:0] control,
                output [29:0] symbols, output [11:0] meter);
     wire trigger,quiet;
     wire [15:0] command;
@@ -204,6 +226,92 @@ module av_link(input clk, input reset, input [10:0] x, input [9:0] y,
         pos3 <= pos2;
         delayed_reset <= {delayed_reset[2:0],reset};
     end
-    av_stream encoder(clk,reset || delayed_reset[3],pos3[10:0],pos3[20:11],
-                      rgb,de,hs,vs,quiet,trigger,command,symbols,meter);
+    wire [7:0] mode,elapsed;
+    wire [11:0] activity;
+    wire restart = reset || delayed_reset[3];
+    av_control #(.START_MODE(START_MODE)) settings(clk,restart,pos3[10:0],pos3[20:11],osc,strobe,control,
+                        symbols,activity,mode,elapsed,meter);
+    av_stream encoder(clk,restart,pos3[10:0],pos3[20:11],
+                      rgb,de,hs,vs,mode,elapsed,quiet,trigger,command,symbols,activity);
+endmodule
+
+// Switch at the start of vertical blank. Short requests expire after
+// 45 seconds even if the PC disconnects. JTAG writes are milliseconds
+// apart. Cross a held word and a toggle between the two clock domains.
+module av_control #(parameter [7:0] START_MODE=0, parameter [11:0] TRIAL=2700)(
+    input clk, input reset, input [10:0] h, input [9:0] v,
+    input osc, input strobe, input [15:0] control,
+    input [29:0] symbols, input [11:0] activity,
+    output reg [7:0] mode, output reg [7:0] elapsed, output [11:0] meter);
+    reg [7:0] request=0,first,second,desired;
+    reg epoch=0, pending;
+    reg [3:0] sync=0;
+    reg [11:0] remaining;
+    reg [2:0] page=0;
+    always @(posedge osc) begin
+        if(strobe && control[15:8]==8'had) begin
+            request <= control[7:0];
+            epoch <= !epoch;
+        end
+        if(strobe && control[15:8]==8'hae) page <= control[2:0];
+    end
+    wire start = h==0 && v==720;
+    always @(posedge clk) begin
+        first <= request;
+        second <= first;
+        sync <= {sync[2:0],epoch};
+        if(reset) begin
+            mode <= START_MODE;
+            elapsed <= 0;
+            pending <= 0;
+            remaining <= 0;
+        end else begin
+            if(start) begin
+                elapsed <= elapsed==149 ? 0 : elapsed+1'b1;
+                if(pending) begin
+                    mode <= desired;
+                    remaining <= desired[7] || desired==0 ? 0 : TRIAL;
+                    pending <= 0;
+                    elapsed <= 0;
+                end else if(remaining!=0) begin
+                    remaining <= remaining-1'b1;
+                    if(remaining==1) mode <= 0;
+                end
+            end
+            if(sync[3]!=sync[2]) begin
+                desired <= second;
+                pending <= 1;
+            end
+        end
+    end
+
+    // Fold all 277,500 encoded horizontal blanking characters per
+    // frame at the input pins of the serializers. Keep this independent
+    // of RGB and of the frame hash generated upstream by Vesper.
+    reg [3:0] blank,begin_line,end_frame;
+    reg [31:0] hash,complete;
+    wire [31:0] feedback = {hash[30:0],1'b0} ^ (hash[31] ? 32'h04c11db7 : 0);
+    wire [31:0] fold = (begin_line[3] ? 32'd0 : feedback) ^ {2'b0,symbols};
+    always @(posedge clk) begin
+        blank <= {blank[2:0],h>=1280};
+        begin_line <= {begin_line[2:0],h==1280 && v==720};
+        end_frame <= {end_frame[2:0],h==1649 && v==719};
+        if(blank[3]) hash <= fold;
+        if(end_frame[3]) complete <= fold;
+    end
+    reg [31:0] final1,final2,stored;
+    reg [7:0] mode1,mode2;
+    always @(posedge osc) begin
+        final1 <= complete;
+        final2 <= final1;
+        mode1 <= mode;
+        mode2 <= mode1;
+        if(strobe && control==16'hae01) stored <= final2;
+    end
+    // AE01 snapshots the digest before reading the four bytes on
+    // AE02..05. AE00 restores the normal rolling audio count.
+    wire [7:0] diagnostics = page==1 ? mode2 : page==2 ? stored[7:0] :
+                             page==3 ? stored[15:8] : page==4 ? stored[23:16] :
+                             page==5 ? stored[31:24] : page==6 ? 8'hd6 : 8'h29;
+    assign meter = {activity[11:8],page==0 ? activity[7:0] : diagnostics};
 endmodule

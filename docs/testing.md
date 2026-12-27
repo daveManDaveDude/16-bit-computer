@@ -19,8 +19,8 @@ The suite does not program a connected board. The package command checks
 every synthesis input against the manifest created by that build and compares
 the simulator ROM with the hardware initialization words. It recompiles
 the game, checks the artwork, demo and local document links, then reads
-back every compressed member. The ZIP includes the source tree, the
-board manifest and just the stable FPGA image. Use `python -m tools.gallery` to render captured
+back every compressed member. The ZIP includes the source tree and both
+TV-tested images with their build manifests. Use `python -m tools.gallery` to render captured
 frames from the recordings and `python -m tools.serve` for local development
 on 127.0.0.1 port 7616. The game needs no server when bundled.
 
@@ -38,7 +38,8 @@ on 127.0.0.1 port 7616. The game needs no server when bundled.
 | [Video](../tests/test_video.py) | Compare all 57,600 logical samples from the NAND and reference renderers, then 921,600 active RTL pixels per frame for two scenes. Validate sync timing, clipping, mirroring, doubling and scan digest. |
 | [Command line](../tests/test_cli.py) | Assemble and disassemble, compare gate and ISA PNGs, preserve the colour mode of the last visible page after HALT and protect the input file. |
 | [Digital receiver](../tools/scanout.py) | Optional full-rate Verilog scanout. Check the CPU before every retirement and decode the three video lanes through active and blanking intervals. |
-| [Sound](../tests/test_audio.py) | Check 106,496 NAND voice updates, 35,000 mixed stereo samples and 72,000 audio packet characters. Decode three 720p game frames, including control intervals, 4,500 packets, clock continuity, start markers and 2,400 audio frames. |
+| [Sound](../tests/test_audio.py) | Check 106,496 NAND voice updates, 35,000 mixed stereo samples and 72,000 audio packet characters. Decode three 720p game frames, including control intervals, 2,306 packets, clock continuity, start markers and 2,400 audio frames. Check ten blanking profiles and the 2,700-refresh timeout. |
+| [HDMI loader](../tests/test_hdmi.py) | Exercise the real command sequence against a simulated scan register, including an absent peripheral, a rejected mode, loss of lock and fallback. Match the physical silent-title signatures against the independent sender. |
 | [Link](../tests/test_links.py) | Decode all 65,536 ordered byte pairs, check control codes, running bias and NAND symbols against RTL. Exercise all UART bytes and framing faults. |
 | [Workbench](../tests/simulator.js) | Compare JS gate and instruction execution, RAM, stacks, live probes, delayed events and breakpoint handling. |
 | [Rewind](../tests/rewind.js) | Restore checkpoints across three engines and ring wrap. Trace every drawing word in a flight frame, same-value RAM writes and partial frames. Check branch, mute and halt behaviour. |
@@ -109,15 +110,17 @@ and receiver. Use the command appropriate to your system.
 ```sh
 python -m tools.scanout --full
 python -m tools.scanout --wsl Ubuntu-24.04 --full
+python -m tools.scanout --wsl Ubuntu-24.04 --audio --full
 ```
 
-Omit `--full` to run the first six frames of each recording. The
+Add `--audio` to check the HDMI game build. Omit `--full` to run just
+the first six frames of each recording. The
 [test wrapper](../tests/scanout.v) joins the production CPU, synchronous
-memory, two-page mailbox, display, raster and video-only encoder. The
+memory, two-page mailbox, display, raster and selected encoder. The
 simulated clocks have four system rising edges per eleven pixel rising
 edges. The CPU can only publish a page through the normal vertical
 blanking handshake. All 1,237,500 pixel clocks per frame run, including
-the last six symbols still in the pipelines when the frame ends.
+the last six clocks in the video-only pipeline or seven with HDMI sound.
 
 A [separate process](../tests/scanout.js) sends the ISA registers, opcode
 and write address before every instruction, and all 57,600 logical NAND
@@ -126,8 +129,19 @@ recovers the eight-bit components directly from the received ten-bit
 symbols. It checks transition count, running disparity, sync, channel
 order, bit expansion, all 16 physical copies of each logical pixel, and
 the completed scan hash. Negative tests alter an accumulator bit and the
-last pixel of a frame. The receiver must reject both. This check ends at
-the serializer inputs and cannot measure cable or TV behaviour.
+last pixel of a frame. The receiver must reject both. The test checks the
+parallel pins of all four serializers including their reset inputs and the
+clock lane pattern. It cannot measure cable or TV behaviour.
+
+With `--audio` the test starts in video-only mode and sends the same AD8E
+command as the Windows launcher. A separate [audio receiver](../tests/hdmi_receiver.hpp)
+decodes guard bands, TERC4 symbols, packet headers and subpackets. It checks
+all BCH residues, channel flags, parity, clock stamps and InfoFrames. The
+expected stereo stream comes from the retired SFX commands, timed against
+the pixel clock and mixed with [browser voice tables](../tests/effects.js).
+Two additional negative controls alter one audio data bit and one expected
+PCM value. The complete recordings cover 2,918,627 packets and 3,037,600
+stereo samples. See the [sound guide](audio.md) for the physical checks.
 
 ## Formal boundary
 
@@ -162,7 +176,8 @@ Dedicated FPGA resources such as the PLL and OSER10 are physical primitives.
 
 ## Physical tests
 
-For a read-only extended scan use `python -m tools.workshop --check`.
+On the A2E9 Workshop build, use `python -m tools.workshop --check` for
+a read-only extended scan.
 The two-pattern echo test also runs before cartridge replacement. On a
 loaded board, `python -m tools.workshop --bootstrap` rebuilds Forge and
 the game on the physical G16. Follow with `python -m tools.device_test`
@@ -177,9 +192,10 @@ the matching SRAM image and perform all device checks.
 python -m tools.device_test --load
 ```
 
-The development flag `--load-audio` tests an experimental transmitter
-that lost sync on HDMI 2. It checks the mixer output and sample counter. See
-[the audio guide](audio.md) for receiver tests and limits.
+For the 19F8 fixed-cartridge build use `python -m tools.device_test --load-audio`
+instead. This enables the tested TV profile and checks the mixer output
+and sample counter before replay. See [the audio guide](audio.md) for
+checks that leave the game running.
 
 On Windows, `python -m tests.controller_check` runs an opt-in test of the
 actual controller window with a simulated board and silent audio buffers.

@@ -1,4 +1,4 @@
-"""Bundle the offline simulator and volatile bitstream in a portable zip."""
+"""Bundle the offline simulator and the two volatile bitstreams in a portable zip."""
 import argparse
 import hashlib
 import json
@@ -36,15 +36,15 @@ SOURCES = {
     "software": """
         beacon.gl bios.gl boot.gl fleet.gl flight.gl orbit.gl sundiver.gl""",
     "tests": """
-        __init__.py av_tb.v columns.js controller_check.py core_tb.v desktop.js
+        __init__.py av_tb.v blank_tb.v columns.js controller_check.py core_tb.v desktop.js
         effects.js effects_tb.v endurance.js endurance_tb.v forge.js forge_tb.v
-        gameplay.js link_tb.v phase_check.vh rewind.js scanout.cpp scanout.js scanout.v
+        gameplay.js hdmi_receiver.hpp link_tb.v phase_check.vh rewind.js scanout.cpp scanout.js scanout.v switch_tb.v
         simulator.js test_audio.py test_cells.py test_cli.py test_core.py test_forge.py
-        test_glimmer.py test_links.py test_pad.py test_video.py test_workshop.py
+        test_glimmer.py test_hdmi.py test_links.py test_pad.py test_video.py test_workshop.py
         uart_tb.v video_tb.v workshop_tb.vh""",
     "tools": """
         __init__.py board.py bootstrap.py build.py device_test.py disk.py endurance.py
-        forge_rtl.py fpga.py gallery.py native.js pack.py pad.py pad_audio.py prove.py
+        forge_rtl.py fpga.py gallery.py hdmi.py native.js pack.py pad.py pad_audio.py prove.py
         replay.py scanout.py serve.py tang.py verify.py web.py workshop.py""",
     "web": """
         app.js drive.js effects.js index.html logic.js machine.js panels.css probes.js
@@ -52,6 +52,7 @@ SOURCES = {
 }
 FILES = [
     ".gitattributes", ".gitignore", "README.md", "Play Sundiver.cmd", "Load FPGA.cmd",
+    "Load HDMI Sound.cmd", "build/genesis-audio.fs", "build/board-audio.json",
     "Load Cartridge.cmd", "FPGA Controller.cmd", "build/Genesis.html", "build/genesis.fs",
     "build/forge.hex", "build/board.json", "build/config.vh", "build/program.hex",
     "build/tiles.hex", "build/pens.hex", "build/raster.hex", "build/sky.hex",
@@ -102,6 +103,7 @@ def package(output):
     if not flight():
         raise ValueError("The demo belongs to a different cartridge. See docs/testing.md.")
     code=check_board("")
+    tv=check_board("-audio")
     bundle(release_files=set(FILES))
     data = {}
     for path in FILES:
@@ -114,19 +116,25 @@ def package(output):
         "Extract the entire archive. Open build/Genesis.html in a desktop browser.\r\n"
         "Hold Space to launch and shoot. Arrows move. X activates Nova. Esc opens Beacon.\r\n"
         "Or choose Watch flight on the fresh title screen and take over with a game key.\r\n"
-        "Press M for browser effects. On a Tang Nano 20K run Load FPGA.cmd.\r\n"
-        "Video only over HDMI. Uses volatile SRAM. Requires Windows,\r\n"
-        "Python 3.11+ and the stock D2XX driver. Use FPGA Controller.cmd for PC keys.\r\n"
-        "In that window choose your speakers and enable PC sound for USB effects.\r\n"
+        "Press M for browser effects.\r\n\r\n"
+        "TANG NANO 20K\r\n"
+        "Run Load HDMI Sound.cmd to play Sundiver with 720p60 video and TV sound.\r\n"
+        "Tap either button to launch. Shots fire automatically. Tap both for Nova.\r\n"
+        "The title screen is silent. Sound starts when you launch.\r\n"
+        "For video only and replaceable cartridges, run Load FPGA.cmd instead.\r\n"
+        "Both loaders use volatile SRAM. Reload after power loss. They require\r\n"
+        "Windows, Python 3.11+ and the stock D2XX driver. Close FPGA Controller\r\n"
+        "before loading. With either build, FPGA Controller.cmd adds PC keys.\r\n"
+        "Leave PC sound off when using the TV speakers to avoid duplicate effects.\r\n\r\n"
         "Read docs/play.md and docs/orbit.md for controls and BASIC.\r\n"
         "Follow docs/lab.md to trace a pixel back to its Glimmer code.\r\n"
         "Open Studio to edit Glimmer and rebuild a cartridge. See docs/forge.md.\r\n"
-        "After loading, use Load Cartridge.cmd to run a .hex file or compile a .gl\r\n"
-        "program on the Tang. Close FPGA Controller before changing cartridges.\r\n"
+        "After Load FPGA.cmd, use Load Cartridge.cmd to run a .hex file or compile\r\n"
+        "a .gl program on the Tang. Load HDMI Sound.cmd restores the game with audio.\r\n"
         "The archive includes the full source, artwork generators and tests.\r\n"
         "See README.md to build it and docs/testing.md to run verification.\r\n"
         "https://github.com/daveManDaveDude/16-bit-computer\r\n"
-        f"USERCODE {code:04X}. {len(sim['rom'])} words\r\n").encode("ascii")
+        f"TV {tv:04X}   Workshop {code:04X}   {len(sim['rom'])} ROM words\r\n").encode("ascii")
     check_links(data)
     data["SHA256SUMS.txt"]="".join(digest(b)+"  "+p+"\n" for p,b in data.items()).encode("ascii")
     with ZipFile(output,"w") as z:
@@ -137,7 +145,7 @@ def package(output):
         for path,b in data.items():
             if z.read("Genesis16/"+path)!=b:
                 raise OSError(f"Archive failed readback for {path}")
-    print(f"Verified {output.name} ({output.stat().st_size:,} bytes), video {code:04X}")
+    print(f"Verified {output.name} ({output.stat().st_size:,} bytes), TV {tv:04X}, Workshop {code:04X}")
 
 
 if __name__ == "__main__":

@@ -14,26 +14,32 @@ flight** on a fresh title screen to see the first carrier battle. Press a
 game key at any point to take over.
 
 The ZIP contains the full source, artwork generators, manuals and tests
-alongside the ready-to-play simulator and FPGA file. Start with
+alongside the ready-to-play simulator and both FPGA images. Start with
 **START HERE.txt** in the extracted folder.
 
-On the Tang Nano 20K, connect USB and HDMI. With the stock Windows D2XX driver
-and Python 3.11+, run **Load FPGA.cmd** from the extracted ZIP. This is
-the video-only A2E9 build verified on HDMI 2. If you downloaded an older
-archive with **Load HDMI Sound.cmd**, use the current loader instead. The
-[experimental HDMI audio transmitter](docs/audio.md) lost sync on the TV.
-Either user button starts automatic fire and steers. Tap both for Nova. Hold both about
-one second to pause or two and a half seconds for Beacon. The optional
-**FPGA Controller.cmd** window accepts PC keys while focused. Choose speakers
-or headphones there, then press **M** to play the Tang's effects through the
-PC while keeping the TV picture on HDMI 2. This build
-uses volatile SRAM. Reload after power loss.
+## Play on the Tang Nano 20K
 
-**The Tang can compile its own compiler.** After loading the FPGA, close
-the controller and drop a Glimmer file such as **examples/drift.gl** onto
+Connect USB and HDMI. Extract the current ZIP and run **Load HDMI Sound.cmd**
+on Windows with Python 3.11+ and the stock D2XX driver. The title is quiet.
+Tap either user button to launch. Steer with the buttons while the ship
+fires automatically. Tap both for Nova. Hold both about one second to
+pause or two and a half seconds for Beacon.
+
+| Windows launcher | FPGA image | What you can do |
+| --- | --- | --- |
+| **Load HDMI Sound.cmd** | 19F8 | Play the built-in game at 720p60 with [48 kHz stereo effects](docs/audio.md) through the TV. |
+| **Load FPGA.cmd** | A2E9 | Use video-only output, compile Glimmer on the board and swap cartridges. |
+
+Both run the same Sundiver and Beacon ROM. The TV build dedicates the board
+to its built-in cartridge. Both use volatile SRAM. Reload after power loss.
+**FPGA Controller.cmd** adds PC keys and debugging to either build. Leave PC
+sound muted when listening through HDMI. Close the controller before loading.
+
+**The Tang can compile its own compiler.** Run **Load FPGA.cmd** for the
+Workshop hardware and drop a Glimmer file such as **examples/drift.gl** onto
 **Load Cartridge.cmd**. Forge runs on the board with the PC supplying a
 word disk over USB. Drop a Studio .hex file there to load it directly.
-Reload the original game with **Load FPGA.cmd**. See [Forge](docs/forge.md)
+Return to the game with TV sound using **Load HDMI Sound.cmd**. See [Forge](docs/forge.md)
 for the physical self-build and the 8,192-word cartridge limit.
 
 ## Sundiver
@@ -109,8 +115,11 @@ every instruction. For a headless gate render use
 `python -m genesis run software/boot.gl --gates --png build/title.png`.
 An optional [full video check](docs/testing.md#digital-video-receiver)
 uses Verilator to recover every pixel from the three encoded video lanes.
+Add `--audio` to that receiver test to compare HDMI packets and every
+stereo sample against the game commands and browser sound generator.
 The verification build leaves the board untouched. To configure volatile SRAM
-on Windows run `python -m tools.board --load`. For the controller use
+on Windows run `python -m tools.board --load-audio` for TV play or
+`python -m tools.board --load` for Workshop. For the controller use
 `python -m tools.pad`. See [testing](docs/testing.md) for physical replays
 and the scope of the equivalence checks.
 

@@ -93,11 +93,11 @@ mode. Two synchronized user buttons are debounced for 65,536 oscillator
 cycles. The host can OR in a key mask over ER1. INPUT carries a seven-bit
 character with a toggling strobe in bit 7 so repeated letters are distinct.
 SFX values 1–8 denote blaster, shield, explosion, damage, wave, Nova,
-pickup and game over. The browser and the experimental HDMI sound build
+pickup and game over. The browser and the 19F8 HDMI sound build
 synthesize the same [eight voices](audio.md). FPGA status exposes the
 latest event and an eight-bit event count. The audio variant also reports
 a sample counter and a decay indicator for non-silent output.
-The released A2E9 build keeps video-only signalling. The Windows controller
+The A2E9 build keeps video-only signalling. The Windows controller
 can play the latest SFX event through a chosen PC audio endpoint over USB.
 
 The 128-bit user scan returns a 0x4716 signature and seven little-endian
@@ -109,9 +109,18 @@ and [top.v](../rtl/top.v). The CPU stops in phase 2 with its next instruction
 ready. A frame step stops after a complete swap. The pixel clock continues
 refreshing the current page while execution is frozen.
 
+On 19F8, ADxx selects the link mode on the next vertical blank. AD8E
+selects the tested game audio, AD4E auditions the voices for 45 seconds
+and AD00 restores video-only signalling. AE01 latches a digest of the last
+frame's horizontal blanking symbols and selects the mode byte. AE02–AE05
+read the digest low byte first through the sample counter field. AE06
+and AE07 identify this peripheral with D6 and 29. AE00 restores the
+rolling sample count. See the [link monitor](../tools/hdmi.py).
+
 ## Workshop
 
-An extended 768-bit ER1 scan includes the original 128-bit response as
+The A2E9 image supports cartridge replacement. Its extended 768-bit ER1
+scan includes the original 128-bit response as
 its low words. The extra 640 bits carry a 32-word sector, message ID,
 rolling check, sector number, retirement count, status, ROM address width
 and signature 4616. The top of an incoming scan contains the command,

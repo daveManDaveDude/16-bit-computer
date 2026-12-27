@@ -428,3 +428,66 @@ without registering a proprietary tool licence.
   links inside the archive and include only reviewed source paths. Compare
   the current source, artwork, program words and demonstration before
   producing a release so stale files in build cannot silently change it.
+
+### Separating the HDMI protocol from the physical output
+
+* Added a live link switch. It starts with video only and samples a held
+  request at the next vertical blank. Test requests last 2,700 refreshes.
+  A dedicated test plays the ordinary launch and blaster effects on a
+  repeating schedule without modifying the game. A regression test walks
+  all 2,700 countdown ticks, the held mode and a manual return.
+* Tried a shorter data island before HSYNC. Use an extra packet only when
+  carrying a clock or InfoFrame. Align VSYNC changes to the leading edge
+  of horizontal sync. Keep both choices selectable so that we can compare
+  them on a single route. The three-frame receiver recovered all 2,400
+  samples and every pixel. Also compared 118,400 groups of three encoded
+  symbols across ten configurations with an independent Python source.
+* Added a 32-bit signature of all three ten-bit words during the 370 clocks
+  of horizontal blank on each of the 750 lines. A scan command latches
+  the latest completed value for reading over USB. Aim to separate a
+  transmitter error from loss of lock after serialization. An exact
+  comparison of the individual symbols is still a simulation test.
+* The first route missed our conservative 74.25 MHz target on the 27 MHz
+  oscillator path. Seed 3 passed. Loaded C99C with no preambles or data
+  islands enabled. The physical signature was d0df4de2, as predicted,
+  but the owner saw a black screen. C99C used a clock divider on the
+  left edge. The working A2E9 divider was at X28Y54/CLKDIV_HCLK1_SECT0.
+* Constrained that divider and rerouted with seed 4. BBCB had the exact
+  same fast clock path as A2E9 and the same d0df4de2 signature. Still
+  black on HDMI 2, before enabling any sound. This disproves the idea
+  that bad HDMI packets alone account for the failures. Restored A2E9,
+  confirmed stable again. Its rebuilt bitstream matched the backup.
+* Isolated the serializer reset with a dedicated shift register and
+  temporarily removed the wide cartridge interface, retaining the
+  ordinary JTAG debugger and the same ROM. This reduced the design from
+  5,672 to 2,692 registers. The 19F8 route passed at 103.76 MHz on the
+  pixel path. The board reported d0df4de2 in video-only mode.
+* On 19F8 the owner saw a stable game with slight whole-picture movement
+  in video-only mode. AD4E sent live HDMI sound in short islands, aligned
+  the sync edges and played launch and blaster effects every 2.5 seconds.
+  The owner heard the sounds and kept the picture. The hardware returned
+  to mode 00 after 45 seconds, with signature d0df4de2 again.
+* Sent AD8E on that same route to enable normal game effects indefinitely
+  while powered. At the quiet title the board produced exactly the six
+  predicted blanking signatures, 1620fac6, 3a2a9d34, 4bddc8bd, 657dd628,
+  b1ffa40d and e95266e8. No errors or loss of PLL lock were reported.
+  The owner launched using the board buttons, heard the game and confirmed
+  the picture stayed on and the whole-picture movement had disappeared.
+  Left 19F8 in mode 8E on the board.
+* The gain from each individual change remains uncertain. The smaller
+  netlist and dedicated serializer reset changed together. In mode 8E
+  both the sync phase and HDMI signalling differ from DVI. Do not claim
+  that a single clock path, reset edge or packet change explains all
+  previous black screens. Keep A2E9 available for cartridge development.
+* Added a Verilator receiver that reconstructs packets and checks every
+  sample against the game's SFX retirements and the web renderer's voice
+  tables. The combined desktop and flight replay passed at 3,797 frames,
+  74,378,622 instructions, 3,499,315,200 visible pixels, 2,918,627 packets
+  and 3,037,600 stereo samples. It rejected deliberate errors in the CPU
+  state, final pixel, packet data and expected PCM.
+* Built both configurations again from one conditional source tree with
+  seed 2. The two files matched the hardware-tested copies exactly.
+  The SHA-256 of 19F8 is
+  `5ba62de141f95bdd8ed4db9661092a7c274391a3b15e260d7e1cd2443c32c84a`.
+  The HDMI launcher selects 8E and checks it after loading. A bare 19F8
+  starts in mode 00. Added tests for failed selection and recovery.

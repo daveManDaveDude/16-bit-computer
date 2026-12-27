@@ -44,7 +44,7 @@ class Packet:
             raise OSError("G16 probe missing. Run Load FPGA first.")
         packet = cls(*RESPONSE.unpack((raw >> 128).to_bytes(80, "little")))
         if packet.signature != 0x4616 or not 11 <= packet.bits <= 14:
-            raise OSError("Load the Workshop-capable Genesis SRAM image first.")
+            raise OSError("Run Load FPGA.cmd first. The HDMI sound build has a fixed cartridge.")
         return packet
 
 

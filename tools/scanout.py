@@ -9,7 +9,7 @@ import time
 from .fpga import BUILD, ROOT, environment
 
 
-def compile_test(wsl):
+def compile_test(wsl, profile=None):
     env = environment()
     prefix = []
     options = []
@@ -37,20 +37,27 @@ def compile_test(wsl):
             raise SystemExit(f"{command[0]} failed. See build/{log}")
 
     print("Building the digital link test with Verilator", flush=True)
-    build([tool, "--cc", "--top-module", "scanout", "--Mdir", "build/scanout",
+    directory="build/scanout-audio" if profile else "build/scanout"
+    extra=["-DGENESIS_AUDIO","-CFLAGS","-DCHECK_AUDIO","rtl/av.v","rtl/effects.v"] if profile else []
+    build([tool, "--cc", "--top-module", "scanout", "--Mdir", directory,
            "--prefix", "Vscanout", "-Wno-fatal", "--exe", "../../tests/scanout.cpp",
-           "rtl/cpu.v", "rtl/system.v", "rtl/video.v", "rtl/display.v", "rtl/phy.v",
+           *extra, "rtl/cpu.v", "rtl/system.v", "rtl/video.v", "rtl/display.v", "rtl/phy.v",
            "tests/scanout.v"], "scanout-verilator.log")
-    build(prefix + ["make", "-C", "build/scanout", "-f", "Vscanout.mk", "-j", "3",
+    build(prefix + ["make", "-C", directory, "-f", "Vscanout.mk", "-j", "3",
                     *options, "OPT_FAST=-O3", "Vscanout"], "scanout-build.log")
-    return prefix + ["build/scanout/Vscanout"]
+    args=[]
+    if profile:
+        from .hdmi import PROFILES
+        subprocess.run(["node","tests/effects.js"],cwd=ROOT,check=True)
+        args=[str(PROFILES[profile])]
+    return prefix + [directory+"/Vscanout",*args]
 
 
 def producer(name, count):
     return ["node", "tests/scanout.js", name, str(count)]
 
 
-def challenge(receiver):
+def challenge(receiver, audio=False):
     # Corrupt two copies of the FIRST frame outside the simulations. The
     # injected changes never touch the source recordings or the cartridge.
     original = subprocess.check_output(producer("flight", 1), cwd=ROOT)
@@ -62,6 +69,13 @@ def challenge(receiver):
         if not result.returncode or reason.encode() not in result.stderr:
             raise AssertionError(f"Corruption at {offset} not detected as expected. {result.stderr!r}")
     print("PASS rejected a wrong accumulator and a one-bit change to the last visible pixel", flush=True)
+    if audio:
+        for variant,reason in [("1",b"HDMI packet BCH"),("2",b"HDMI audio or metadata low")]:
+            result = subprocess.run([*receiver, "1", variant], cwd=ROOT, input=original,
+                                    capture_output=True, timeout=60)
+            if not result.returncode or reason not in result.stderr:
+                raise AssertionError(f"Audio corruption not detected as expected. {result.stderr!r}")
+        print("PASS rejected a flipped audio subpacket bit and a wrong PCM value",flush=True)
 
 
 def check(receiver, name, limit):
@@ -83,6 +97,8 @@ def check(receiver, name, limit):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--wsl", metavar="DISTRO", help="Windows WSL distribution containing make, g++ and Python 3")
+    ap.add_argument("--audio",nargs="?",const="compact",choices=["compact","paired","late","early","original"],
+                    help="decode live HDMI packets and check stereo PCM against every game sound")
     length = ap.add_mutually_exclusive_group()
     length.add_argument("--full", action="store_true", help="check every recorded frame")
     length.add_argument("--limit", type=int, default=6, help="frames of each recording to check (default 6)")
@@ -92,8 +108,8 @@ def main():
     for f in ("flight.json", "desktop.json", "game.json", "fabric.json", "program.hex", "config.vh"):
         if not (BUILD / f).is_file():
             raise SystemExit("Run python -m tools.verify first to generate the cartridge and recordings.")
-    receiver = compile_test(args.wsl)
-    challenge(receiver)
+    receiver = compile_test(args.wsl,args.audio)
+    challenge(receiver,bool(args.audio))
     for name in ("desktop", "flight"):
         check(receiver, name, None if args.full else args.limit)
 

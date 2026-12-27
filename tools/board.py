@@ -109,12 +109,15 @@ def main():
     ap.add_argument("--serial")
     loader=ap.add_mutually_exclusive_group()
     loader.add_argument("--load",action="store_true",help="configure SRAM from build/genesis.fs")
-    loader.add_argument("--load-audio",action="store_true",help="configure SRAM from build/genesis-audio.fs")
+    loader.add_argument("--load-audio",action="store_true",help="load the TV build and enable HDMI game sound")
     ap.add_argument("--reset",action="store_true", help="reboot cartridge")
     ap.add_argument("--frames",type=int,default=0,help="step from reset, then resume")
     args=ap.parse_args()
     image="genesis-audio.fs" if args.load_audio else "genesis.fs"
     with connect(args.serial, BUILD / image if args.load or args.load_audio else None) as board:
+        if args.load_audio:
+            from .hdmi import enable_game_audio
+            enable_game_audio(board)
         print("CPU",board.cpu())
         print("Video",board.video())
         print("Ports",board.ports())

@@ -86,9 +86,18 @@ static void receive(unsigned word,int &bias,int expected) {
     bias=out.next;
 }
 static Frame slots[2];
+#ifdef CHECK_AUDIO
+#include "hdmi_receiver.hpp"
+#endif
 
 int main(int argc,char **argv) {
+#ifdef CHECK_AUDIO
+    if (argc<3 || argc>4) fail("need HDMI mode and frame count");
+    HdmiReceiver receiver(std::atoi(argv[1]),argc==4 ? std::atoi(argv[3]) : 0);
+    ++argv;
+#else
     if (argc!=2) fail("need frame count");
+#endif
     const unsigned count=std::atoi(argv[1]);
     if (!count || count>65534) fail("frame count out of bounds");
     prepare();
@@ -98,6 +107,10 @@ int main(int argc,char **argv) {
     t.sys=t.clk=0;
     t.reset=t.enable=1;
     t.controls=t.aux=0;
+#ifdef CHECK_AUDIO
+    t.link_strobe=0;
+    t.link_command=0xad80|receiver.profile;
+#endif
     t.eval();
     for (int i=0;i<12;i++){
         t.sys=t.clk=1;t.eval();
@@ -110,8 +123,13 @@ int main(int argc,char **argv) {
     int red=4, green=4, blue=4;
     // Start in vertical blank with an empty page. After the first real
     // frame interval the first request is acknowledged. Drain the final
-    // six clocks to see the last words through the two video pipelines.
-    constexpr unsigned width=1650, height=750, latency=6;
+    // clocks to see the last words through both video pipelines.
+    constexpr unsigned width=1650, height=750;
+#ifdef CHECK_AUDIO
+    constexpr unsigned latency=7;
+#else
+    constexpr unsigned latency=6;
+#endif
     for (frame=0;frame<=count+1;frame++) {
         const auto &scan=slots[(frame+1)%2];
         const unsigned end=frame<=count?width*height:latency;
@@ -141,9 +159,13 @@ int main(int argc,char **argv) {
                     receive(t.symbols&1023,blue,(b<<3)|(b>>2));
                     ++active;
                 } else {
+#ifdef CHECK_AUDIO
+                    receiver.blank(sx,sy,t.symbols,frame-(column<latency));
+#else
                     const unsigned sync=(sx>=1390&&sx<1430)|((sy>=725&&sy<730)<<1);
                     const unsigned expected=(control[0]<<20)|(control[0]<<10)|control[sync];
                     if (t.symbols!=expected) fail("control period",t.symbols,expected);
+#endif
                     red=green=blue=4;
                     ++blank;
                 }
@@ -153,6 +175,10 @@ int main(int argc,char **argv) {
             // Only positive clock edges are used by the tested design.
             const bool rising=(0x129>>(k%11))&1; // after pixels 0,3,5,8
             const bool swap=rising && t.swap;
+#ifdef CHECK_AUDIO
+            t.link_strobe=frame==0 && k==33;
+            receiver.pixel(rising && t.retire && t.ir==15,t.a,line,column,frame);
+#endif
             if (rising && t.retire) {
                 if (swaps>=count) fail("retired beyond stream");
                 slots[swaps%2].retiring(t);
@@ -175,6 +201,9 @@ int main(int argc,char **argv) {
         }
     }
     t.final();
+#ifdef CHECK_AUDIO
+    receiver.summary(count);
+#endif
     if (std::fgetc(stdin)!=EOF || swaps!=count || active!=921600ull*count ||
         blank!=(width*height-921600ull)*count) fail("incomplete scan");
     std::printf("PASS scanout %u frames, %llu instructions, %llu RAM stores, %llu active and %llu blanking pixel clocks, %llu TMDS symbols\n",

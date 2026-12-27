@@ -22,9 +22,15 @@ Connect the board by its USB-C data port and plug its video output into an
 HDMI display. Select the matching input. If Sundiver is already running, the
 board needs no PC program to play.
 
-To reload after power loss, run **Load FPGA.cmd** from the extracted
-archive. The tested build sends video only. The loader uses Python 3.11
-or newer on Windows and the stock FTDI D2XX driver.
+To play with TV sound after power loss, run **Load HDMI Sound.cmd** from
+the current extracted archive. Look for USERCODE **19F8** and the HDMI
+sound confirmation. The title is silent. Tap either button to launch
+and listen for the engine and shots. The FPGA generates the audio, so
+you can close the loader and play using the two buttons.
+
+Use **Load FPGA.cmd** for video-only output and cartridge development
+(**A2E9**). Both loaders use Python 3.11 or newer on Windows and the
+stock FTDI D2XX driver.
 The loader looks for a single compatible Tang USB debugger and checks the
 GW2A(R)-18C device ID. It replaces the current volatile FPGA configuration.
 It leaves flash and the USB drivers alone. Wait for DONE and USERCODE verification.
@@ -36,11 +42,12 @@ the window releases the keys. The board times out missing input after
 300 ms. Only one program can use the debugger at a time. Close the controller
 before reloading or running hardware tests.
 
-For [PC sound](audio.md), choose the PC's speakers or headphones in the
+Leave PC sound off when listening through the TV to avoid an echo.
+For [PC sound](audio.md) with the video-only build, choose speakers or headphones in the
 controller window and click **PC sound off** to enable it. **Test** plays
 the launch sound. The **M** shortcut toggles sound outside Orbit BASIC.
 Physical button play works with this window open or closed. The controller
-must stay open for PC sound. No sound travels over the Tang's HDMI cable.
+must stay open for PC sound.
 
 The key panels also respond to the mouse. **F5** freezes and resumes the
 processor, **F7** steps one instruction and **F8** steps to the next frame.
@@ -54,7 +61,8 @@ controller and hardware tests use Windows D2XX specifically.
 
 ## Load your own program
 
-After loading the FPGA, close the controller and drop a .hex file from
+Close the controller. Run **Load FPGA.cmd** to enable Workshop. The
+HDMI sound build uses a fixed ROM. Drop a .hex file from
 Studio onto **Load Cartridge.cmd**. Double-clicking the command opens a
 file picker. For a .gl program the Tang will compile the source first.
 The PC provides disk space through USB. Keep the entry point and its
@@ -62,8 +70,9 @@ includes in a single folder with at most 31 Glimmer files. Try
 **examples/drift.gl**, then use the two buttons to steer the ship.
 
 This replaces temporary program memory and starts a fresh session. The
-game and high score reset. To restore Sundiver, use **Load FPGA.cmd**
-or `python -m tools.workshop --game`. The [Forge guide](forge.md)
+game and high score reset. To restore Sundiver, use **Load HDMI Sound.cmd**
+for TV audio or `python -m tools.workshop --game` to stay in Workshop.
+The [Forge guide](forge.md)
 explains how to compile an entire cartridge and rebuild Forge on the Tang.
 
 ## Controls
