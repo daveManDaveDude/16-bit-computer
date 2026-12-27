@@ -1,0 +1,10 @@
+.tools/
+.venv/
+build/
+__pycache__/
+*.py[cod]
+*.vcd
+*.fst
+*.log
+*.tmp
+.pytest_cache/

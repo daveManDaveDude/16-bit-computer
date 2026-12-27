@@ -1,0 +1,111 @@
+# Beacon OS. The foreground task owns the display list until its next SHOW.
+var task, choice, saved, address
+
+proc dispatch()
+  if task = 2
+    if edge & fire
+      if choice = 0
+        task = 1
+        if saved
+          paused = 0
+          saved = 0
+        else
+          launch()
+        end
+      elseif choice = 1
+        task = 3
+      elseif choice = 2
+        task = 4
+      else
+        task = 0
+        saved = 0
+      end
+    elseif edge & left
+      choice = (choice-1) & 3
+    elseif edge & right
+      choice = (choice+1) & 3
+    end
+  elseif task = 4
+    if edge & left
+      address = (address-8) & 4095
+    elseif edge & right
+      address = (address+8) & 4095
+    elseif edge & fire
+      task = 2
+    end
+  elseif edge & fire
+    task = 2
+  end
+end
+
+proc topbar()
+  box(0,0,320,18,ink)
+  box(0,18,320,1,cyan)
+  sprite(27,8,6,6)
+  text(21,6,ice,"BEACON")
+  text(64,6,mist,"OS 1.0")
+  text(245,6,mint,"G16")
+  hex4(274,6,white,frame)
+end
+
+proc option(y, id, icon, label)
+  var pen
+  pen = mist
+  if choice = id
+    span(45,y-2,108,6,navy)
+    span(45,y+4,108,6,navy)
+    sprite(29,47,y,5)
+    pen = white
+  end
+  text(63,y,pen,label)
+end
+
+proc desktop()
+  var i, a, c, y
+  out(0)
+  topbar()
+  if task = 2
+    panel(34,37,130,111,mint)
+    text(46,47,mint,"APPLICATIONS")
+    span(46,61,104,1,steel)
+    if saved
+      option(70,0,1,"RESUME FLIGHT")
+    else
+      option(70,0,1,"SUNDIVER")
+    end
+    option(88,1,1,"FIELD GUIDE")
+    option(106,2,1,"RAM MONITOR")
+    option(124,3,1,"TITLE SCREEN")
+    panel(184,89,104,59,orange)
+    sprite(28,193,96,7)
+    text(215,97,gold,"RECORD")
+    num(215,112,white,best,5)
+    text(195,131,mist,"8 KB WORK RAM")
+    span(38,160,126,8,ink)
+    text(41,160,ice,"< > MOVE   FIRE OPEN")
+  elseif task = 3
+    panel(44,30,232,132,gold)
+    text(58,40,gold,"SUNDIVER / FIELD GUIDE")
+    text(58,57,ice,"LEFT RIGHT    FLY")
+    text(58,70,ice,"FIRE          HOLD TO SHOOT")
+    text(58,83,ice,"X OR BOTH     SPEND FLUX")
+    text(58,96,ice,"P             PAUSE")
+    sprite(20,57,112,7)
+    text(79,116,mint,"CATCH FOR FULL FLUX")
+    text(58,141,mist,"BOARD BUTTONS AUTO FIRE")
+  elseif task = 4
+    panel(48,28,224,138,mint)
+    text(61,38,mint,"WORD   VALUE        BITS")
+    for i = 0 to 7
+      y = 54 + i*12
+      a = address+i
+      hex4(61,y,mist,a)
+      hex4(103,y,white,peek(a))
+      # One bar per nibble showing the live contents of the word.
+      for c = 0 to 3
+        span(154+(c*24),y+2,1+((peek(a)>>((3-c)<<2)) & 15),3,cyan+c)
+      end
+    end
+    text(61,153,mist,"< > PAGE     FIRE BACK")
+  end
+end

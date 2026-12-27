@@ -1,0 +1,209 @@
+# Shots, awards, shield damage and wave state.
+proc impact(i)
+  var j, x, y
+  x = sx[i] + vx[i]
+  y = sy[i] - 4
+  sx[i] = x
+  sy[i] = y
+  if (y < 11) | (x < 0) | (x > 319)
+    sy[i] = 0
+    return
+  end
+  if flagship & (damage < boss_max)
+    if (abs(y-altitude) < 11) & (abs(x-center) < 27)
+      damage = damage + 1
+      extra = 3
+      sy[i] = 0
+      explode(x,y)
+      if damage = boss_max
+        explode(center-15,altitude)
+        explode(center+15,altitude)
+        award(120)
+        sfx(4)
+      else
+        sfx(3)
+      end
+      return
+    end
+  end
+  if courier >= 0
+    if (abs(y-24) < 7) & (abs(x-courier) < 11)
+      explode(courier,24)
+      sy[i] = 0
+      drop_x = courier
+      drop_y = 24
+      courier = -1
+      award(30)
+      sfx(3)
+      return
+    end
+  end
+  for j = 0 to ships-1
+    if hull[j]
+      if abs(ey[j]-y) < 8
+        if abs(ex[j]-x) < 9
+          hull[j] = hull[j] - 1
+          sy[i] = 0
+          if hull[j] = 0
+            explode(ex[j],ey[j])
+            alive = alive - 1
+            if j = diver
+              diver = -1
+              award(25)
+            else
+              award(10)
+            end
+            if (alive = 24) | (alive = 8)
+              if (drop_y = 0) & !flagship
+                drop_x = ex[j]
+                drop_y = ey[j]
+              end
+            end
+            sfx(3)
+          else
+            hit[j] = 5
+            sfx(2)
+          end
+          return
+        end
+      end
+    end
+  end
+end
+
+proc hostile(i)
+  var j, x, y, loc
+  y = by[i] + 1
+  if (level >= 4) & (age & 1)
+    y = y + 1
+  end
+  if (age & 1) = 0
+    bx[i] = bx[i] + dx[i]
+  end
+  x = bx[i]
+  by[i] = y
+  if (y > 173) | (x < 4) | (x > 315)
+    by[i] = 0
+    return
+  end
+  if (y >= 127) & (y < 135)
+    loc = 64
+    for j = 0 to 2
+      if (shield[j] > 0) & (abs(x-loc) <= 14)
+        shield[j] = shield[j] - 1
+        by[i] = 0
+        explode(x,127)
+        sfx(2)
+        return
+      end
+      loc = loc + 96
+    end
+  end
+  if (abs(y-ground) < 8) & (abs(x-pilot) < 7)
+    by[i] = 0
+    lose()
+  end
+end
+
+proc advance()
+  var i
+  age = age + 1
+  if boost
+    boost = boost - 1
+  end
+  if invincible
+    invincible = invincible - 1
+  end
+  if extra
+    extra = extra - 1
+  end
+  if chain_time
+    chain_time = chain_time - 1
+  else
+    chain = 0
+  end
+  for i = 0 to 8
+    if boomage[i]
+      boomage[i] = boomage[i] - 1
+    end
+  end
+  steer()
+  sweep()
+  if (age = 480) & !flagship
+    courier = 8
+  end
+  if (courier >= 0) & ((age & 1) = 0)
+    courier = courier + 1
+    if courier > 316
+      courier = -1
+    end
+  end
+  if drop_y
+    drop_y = drop_y + 1
+    if (abs(drop_y-ground) < 10) & (abs(drop_x-pilot) < 14)
+      drop_y = 0
+      charge = 10
+      award(25)
+      sfx(7)
+    elseif drop_y >= 174
+      drop_y = 0
+    end
+  end
+  for i = 0 to shots-1
+    if sy[i]
+      impact(i)
+    end
+  end
+  if (alive = 0) & ((flagship = 0) | (damage >= boss_max))
+    state = 3
+    timer = 120
+    silence()
+    score = score + 100
+    if ugt(score, best)
+      best = score
+    end
+    if flagship & (lives < 5)
+      lives = lives + 1
+    end
+    sfx(5)
+    return
+  end
+  for i = 0 to bombs-1
+    if by[i]
+      hostile(i)
+    end
+  end
+end
+
+proc update()
+  if (state != 4) & ((edge & pause) != 0)
+    paused = !paused
+  end
+  if paused
+    return
+  end
+  if state = 2
+    advance()
+  elseif state = 1
+    steer()
+    timer = timer - 1
+    if (timer = 0) | ((edge & fire) != 0)
+      state = 2
+    end
+  elseif state = 3
+    timer = timer - 1
+    if !timer
+      wave = wave + 1
+      if wave > 99
+        wave = 1
+      end
+      ready()
+    end
+  elseif state = 4
+    if timer
+      timer = timer - 1
+    elseif edge & (fire | left | right)
+      launch()
+    end
+  end
+end

@@ -1,0 +1,203 @@
+# Sundiver display lists, built by the program once per refresh.
+include "fleet.gl"
+include "flight.gl"
+
+proc skies()
+  var i,x,y
+  for i = 0 to 10
+    x = 11 + i * 29
+    y = ((frame >> 1) + i*23) & 127
+    if (y > 17) & (y < 110)
+      if ((frame + (i<<1)) & 31) < 5
+        sprite(25,x,y,15)
+      else
+        span(x,y,1,1,steel)
+      end
+    end
+  end
+end
+
+proc title()
+  var i,k,sy0,z
+  out(0)
+  skies()
+  text(104,12,ice,"G E N E S I S   1 6")
+  span(82,15,17,1,cyan)
+  span(221,15,17,1,cyan)
+  sy0 = 28 + (triangle(frame>>3,7)>>1)
+  for i = 0 to 23
+    sprite(40+i,64 + ((i%12)<<4),sy0 + ((i/12)<<4),11)
+  end
+  z = triangle(frame>>1,31)
+  if z < 5
+    sprite(21,76,sy0+1,5)
+  elseif z > 26
+    sprite(21,219,sy0+18,9)
+  end
+  text(92,68,white,"B A S I N   P A T R O L")
+  for i = 0 to 2
+    k = i + 2
+    sprite(2+(i<<1)+((frame>>4)&1),71+(i<<4),90+triangle((frame>>2)+(i<<1),7),k)
+    sprite(2+(i<<1)+((frame>>4)&1),232-(i<<4),90+triangle((frame>>2)+(i<<1),7),k)
+  end
+  sprite((frame>>2)&1,144,81+(triangle(frame>>2,7)>>1),65)
+  panel(90,121,140,21,orange)
+  if (frame & 63) < 48
+    sprite(29,99,128,5)
+    sprite(29,205,128,21)
+  end
+  text(119,128,gold,"FIRE TO LAUNCH")
+  box(91,149,138,9,ink)
+  text(98,150,ice,"OR TAP A BOARD BUTTON")
+  text(110,165,mist,"ESC   BEACON DESK")
+end
+
+proc status()
+  var i, w, c
+  box(0,0,320,17,ink)
+  box(0,17,320,1,navy)
+  text(9,6,mint,"PTS")
+  num(32,6,white,score,5)
+  if chain > 1
+    text(68,6,gold,"X")
+    num(74,6,gold,chain,1)
+  end
+  text(89,6,mist,"WAVE")
+  num(117,6,white,wave,2)
+  if boost
+    text(144,6,mint,"NOVA")
+    w = boost >> 2
+    c = mint
+  else
+    text(144,6,mist,"FLUX")
+    w = charge*5
+    c = cyan
+    if charge = 10
+      c = gold
+    end
+  end
+  span(173,6,52,7,navy)
+  span(174,7,w,5,c)
+  if w > 1
+    span(174,7,w,1,ice)
+  end
+  if charge = 10
+    text(230,6,gold,"X")
+  end
+  for i = 1 to lives
+    sprite(19,310-i*12,5,8)
+  end
+end
+
+proc carrier()
+  var p
+  p = 7
+  if extra
+    p = 10
+  end
+  sprite(11,center-32,altitude-7,p)
+  sprite(10,center-16,altitude-7,p)
+  sprite(10,center,altitude-7,p+16)
+  sprite(11,center+16,altitude-7,p+16)
+  span(center-18,altitude-12,36,3,ink)
+  span(center-17,altitude-11,((boss_max-damage)*34)/boss_max,1,salmon)
+end
+
+proc scene()
+  var i,t,p,x,y,cell,idx
+  out(1 + ((wave>>1) & 2))
+  skies()
+  for i = 0 to 2
+    if shield[i]
+      t = 22
+      if shield[i] < 3
+        t = 23
+      elseif boost
+        t = 24
+      end
+      x = 64 + i*96
+      sprite(t,x-16,127,6)
+      sprite(t,x,127,6+16)
+      span(x-8,136,15,1,ink)
+      span(x-8,136,shield[i]*3,1,mint)
+    end
+  end
+  if flagship & (damage < boss_max)
+    carrier()
+  end
+  for i = 0 to ships-1
+    if hull[i]
+      p = kind[i]
+      t = ((p-1)<<1) + (((age>>4)+i) & 1)
+      if i = diver
+        p = 8
+        if age & 1
+          sprite(25,ex[i]-1,ey[i]-9,5)
+        end
+      elseif hull[i] = 2
+        p = 7
+      elseif hit[i]
+        p = 10
+      end
+      sprite(t,ex[i]-8,ey[i]-7,p)
+    end
+  end
+  if courier >= 0
+    sprite(8+((age>>3)&1),courier-8,17,13)
+  end
+  if drop_y
+    sprite(20,drop_x-8,drop_y-7,7)
+  end
+  if lives
+    if !invincible | ((frame & 4) = 0) | (state = 1)
+      sprite((frame>>2)&1,pilot-8,ground-7,1)
+    end
+    if boost
+      sprite(25,pilot-13,ground-5+triangle(frame,7),6)
+      sprite(25,pilot+10,ground+2-triangle(frame,7),6)
+      span(pilot-5,ground+11,10,1,mint)
+    end
+  end
+  for i = 0 to shots-1
+    if sy[i]
+      sprite(12,sx[i]-8,sy[i]-4,9)
+    end
+  end
+  for i = 0 to bombs-1
+    if by[i]
+      sprite(26,bx[i]-8,by[i]-4,8)
+    end
+  end
+  for i = 0 to 8
+    if boomage[i]
+      sprite(18-((boomage[i]-1)/3),boomx[i]-8,boomy[i]-8,5)
+    end
+  end
+  status()
+  if paused
+    panel(81,64,158,50,mint)
+    text(142,73,mint,"PAUSED")
+    text(110,88,white,"P / HOLD TO PLAY")
+    text(103,100,mist,"ESC / LONG HOLD OS")
+  elseif state = 1
+    panel(103,94,114,22,orange)
+    if flagship
+      text(119,102,gold,"CARRIER ALERT")
+    else
+      text(130,102,ice,"WAVE")
+      num(164,102,gold,wave,2)
+    end
+  elseif state = 3
+    panel(93,65,134,42,mint)
+    text(118,75,mint,"SECTOR CLEAR")
+    text(121,90,white,"BONUS +100")
+  elseif state = 4
+    panel(85,61,150,60,salmon)
+    text(124,70,salmon,"SIGNAL LOST")
+    text(119,86,mist,"BEST")
+    num(154,86,white,best,5)
+    if !timer
+      text(116,103,gold,"FIRE TO RETRY")
+    end
+  end
+end

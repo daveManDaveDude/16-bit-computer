@@ -1,0 +1,246 @@
+"""Tang Nano 20K Windows transport. No driver swap and no flash operations.
+
+MPSSE wire format: FTDI AN_108. TAP sequence: Gowin TN653 / UG290.
+With other drivers use openFPGALoader -b tangnano20k -m build/genesis.fs.
+"""
+import argparse
+import ctypes as c
+import os
+from pathlib import Path
+import re
+import struct
+import time
+
+CHIP = 0x0000081B
+
+
+def read_fs(path):
+    """Read the uncompressed, bit-serial Apicula output for this part only."""
+    lines = path.read_text("ascii").splitlines()
+    checksum = next((int(s.split()[-1], 16) for s in lines if s.startswith("//CheckSum:")), None)
+    rows = [s.strip() for s in lines if s.strip() and not s.startswith("//")]
+    if (checksum is None or len(rows) < 1358 or any(len(s) % 8 or not re.fullmatch("[01]+", s)
+                                                   for s in rows)
+            or int(rows[2], 2) != 0xa5c3 or int(rows[3], 2) != (6 << 56 | CHIP)
+            or int(rows[-5], 2) != (10 << 56 | checksum)
+            or int(rows[-3], 2) != 0x08000000):
+        raise ValueError("Expected a complete GW2A-18C .fs from gowin_pack")
+    # MPSSE shifts out least significant bit first. The file is in wire order.
+    payload = b"".join(int(r, 2).to_bytes(len(r) // 8, "big") for r in rows)
+    reverse = bytes(int(f"{i:08b}"[::-1], 2) for i in range(256))
+    return payload.translate(reverse), checksum
+
+
+def checked(status):
+    if status:
+        raise OSError(f"FTDI D2XX error {status}. Is another application using the board?")
+
+
+def debugger(dll, channel, serial=None):
+    """Refuse ambiguous selections. A is the JTAG interface, B the UART."""
+    count = c.c_uint()
+    checked(dll.FT_CreateDeviceInfoList(c.byref(count)))
+    candidates = []
+    for index in range(count.value):
+        fields = [c.c_uint() for _ in range(4)]
+        sn, desc = c.create_string_buffer(64), c.create_string_buffer(128)
+        checked(dll.FT_GetDeviceInfoDetail(index, *(c.byref(f) for f in fields),
+                                            sn, desc, c.byref(c.c_void_p())))
+        if fields[2].value != 0x04036010 or not sn.value.endswith(channel.encode()):
+            continue
+        if serial is not None and sn.value[:-1].decode() != serial:
+            continue
+        if serial is None and b"USB Debugger" not in desc.value:
+            continue
+        candidates.append(sn.value)
+    if len(candidates) != 1:
+        raise OSError(f"Expected one available Tang USB Debugger {channel}, found {len(candidates)}")
+    return candidates[0]
+
+
+class Link:
+    def __init__(self, channel, serial=None):
+        self.dll = c.WinDLL(str(Path(os.environ["SystemRoot"]) / "System32" / "ftd2xx.dll"))
+        self.handle = c.c_void_p()
+        name = debugger(self.dll, channel, serial)
+        checked(self.dll.FT_OpenEx(name, 1, c.byref(self.handle)))
+        try:
+            self.call("SetTimeouts", 1000, 5000)
+            self.call("SetLatencyTimer", 2)
+            self.call("Purge", 3)
+            if channel == "A":
+                self.call("SetBitMode", 0, 0)
+                self.call("SetBitMode", 0, 2)
+                time.sleep(0.05)
+                # 60 MHz base, 5 MHz clock. TCK, TDI and TMS are outputs.
+                self.write(bytes.fromhex("8a 86 05 00 80 08 0b 85 4b 05 1f"))
+            else:
+                self.call("SetBaudRate", 115200)
+                self.call("SetDataCharacteristics", 8, 0, 0)
+                self.call("SetFlowControl", 0, 0, 0)
+        except BaseException:
+            self.call("Close")
+            raise
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.call("Close")
+
+    def call(self, function, *args):
+        checked(getattr(self.dll, "FT_" + function)(self.handle, *args))
+
+    def write(self, data):
+        sent = c.c_uint()
+        self.call("Write", data, len(data), c.byref(sent))
+        if sent.value != len(data):
+            raise OSError(f"Short FTDI write ({sent.value} of {len(data)})")
+
+    def read(self, size=None):
+        n = c.c_uint()
+        if size is None:
+            self.call("GetQueueStatus", c.byref(n))
+            size = min(n.value, 65536)
+            if not size:
+                return b""
+        buf = c.create_string_buffer(size)
+        self.call("Read", buf, size, c.byref(n))
+        if n.value != size:
+            raise OSError(f"Short FTDI read ({n.value} of {size})")
+        return buf.raw
+
+
+class Tap:
+    """All operations enter and leave Run-Test/Idle."""
+    def __init__(self, link):
+        self.link = link
+
+    def instruction(self, value):
+        # Select IR, shift seven bits then the last bit with TMS high, update,
+        # return to Idle and provide six clocks before the next operation.
+        self.link.write(bytes([0x4b, 3, 3, 0x1b, 6, value, 0x4b, 2, 3 | (value & 128),
+                               0x4b, 5, 0]))
+
+    def register(self, ir):
+        self.instruction(ir)
+        return self.exchange(0xffffffff, 4)
+
+    def exchange(self, value, size):
+        # Shift n-1 bytes, 7 bits, then the last bit with TMS, flushing USB.
+        data = value.to_bytes(size, "little")
+        self.link.write(bytes.fromhex("4b 02 01 39") + struct.pack("<H", size-2)
+                        + data[:-1] + bytes([0x3b, 6, data[-1], 0x6b, 0, 1 | (data[-1] & 128),
+                                             0x4b, 1, 1, 0x87]))
+        raw = self.link.read(size + 1)
+        high = (raw[-2] >> 1) | (raw[-1] & 128)
+        return int.from_bytes(raw[:-2] + bytes([high]), "little")
+
+    def user(self, command, size):
+        """Gowin ER1 registers both ends. Reserve the top bit as wire padding."""
+        return self.exchange((command & 0xffff) << (size*8 - 17), size) >> 1
+
+    def select_user(self):
+        self.link.write(bytes.fromhex("86 1d 00"))
+        self.instruction(0x42)
+
+    def bars_test(self, serial):
+        time.sleep(0.15)
+        self.select_user()
+        try:
+            previous = None
+            with Link("B", serial) as uart:
+                for ch in (0x5a, 0x33, 0x5a):
+                    uart.write(bytes([ch]))
+                    time.sleep(.05)
+                    reply = self.user(0, 8)
+                    if (reply >> 8) & 255 != ch:
+                        raise OSError("No serial input detected in the FPGA")
+            for i in range(1000):
+                value = (i * 1729 + 37) & 65535
+                data = self.user(value, 8)
+                if previous is not None and data >> 32 != (0x5ac30000 | previous):
+                    raise OSError(f"Unexpected scan {data:016x}, expected echo {previous:04x}")
+                previous = value
+            print("JTAG echo and FPGA serial reception passed")
+            frames = set()
+            for i in range(40):
+                status = self.user(0, 8)
+                if status & 0xe0 != 0xe0:
+                    raise OSError("PLL unlocked or video reset")
+                frames.add((status >> 2) & 7)
+                time.sleep(.02)
+            if len(frames) < 7:
+                raise OSError("Raster is not advancing")
+            print("PLL locked, raster running")
+        finally:
+            self.instruction(2)
+
+    def probe(self):
+        chip = self.register(0x11)
+        if chip & 0x0fffffff != CHIP:
+            raise OSError(f"Unexpected JTAG ID {chip:08x}, expected GW2A(R)-18C")
+        print(f"GW2A(R)-18C ID {chip:08x}, status {self.register(0x41):08x}, "
+              f"usercode {self.register(0x13):08x}")
+
+    def data(self, payload):
+        self.link.write(bytes.fromhex("4b 02 01"))
+        for i in range(0, len(payload) - 1, 2048):
+            block = payload[i:min(i+2048, len(payload)-1)]
+            self.link.write(struct.pack("<BH", 0x19, len(block)-1) + block)
+        last = payload[-1]
+        self.link.write(bytes([0x1b, 6, last, 0x4b, 2, 3 | (last & 128)]))
+
+    def wait_status(self, mask, desired):
+        until = time.monotonic() + 1
+        while time.monotonic() < until:
+            status = self.register(0x41)
+            if status & mask == desired:
+                return
+        raise OSError(f"Configuration timeout, status {status:08x}, want {mask:x}={desired:x}")
+
+    def load(self, path):
+        payload, checksum = read_fs(path)
+        self.probe()
+        print(f"Writing {path.name} to volatile SRAM ({len(payload)} bytes, {checksum:04x})",
+              flush=True)
+        self.instruction(0x15)  # enter configuration
+        self.wait_status(0x80, 0x80)
+        self.instruction(0x05)  # erase *SRAM*
+        self.instruction(0x02)
+        self.wait_status(0x20, 0x20)
+        for ir in (0x09, 0x02, 0x3a, 0x02):
+            self.instruction(ir)
+        self.wait_status(0x80, 0)
+
+        for ir in (0x15, 0x12, 0x17):  # enable, initialise address, shift bitstream
+            self.instruction(ir)
+        self.data(payload)
+        self.instruction(0x0a)
+        self.data(struct.pack("<I", checksum))
+        for ir in (0x08, 0x3a, 0x02):
+            self.instruction(ir)
+        self.wait_status(0x208f, 0x2000)  # DONE, not in edit mode, no error flags
+        self.probe()
+        if self.register(0x13) != checksum:
+            raise OSError("USERCODE mismatch after SRAM upload")
+        print("DONE and USERCODE verified")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--serial", help="USB debugger serial without the channel suffix")
+    parser.add_argument("--sram", type=Path, help="load an Apicula-built .fs temporarily")
+    parser.add_argument("--bars-test", action="store_true", help="check bars keyboard and raster")
+    args = parser.parse_args()
+    with Link("A", args.serial) as link:
+        if args.sram:
+            Tap(link).load(args.sram)
+        else:
+            Tap(link).probe()
+        if args.bars_test:
+            Tap(link).bars_test(args.serial)
+
+
+if __name__ == "__main__":
+    main()

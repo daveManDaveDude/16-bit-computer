@@ -1,0 +1,122 @@
+"""Direct Genesis debugger for a Tang Nano 20K with the stock Windows driver."""
+import argparse
+from contextlib import contextmanager
+import time
+
+from .tang import Link, Tap, read_fs
+from .fpga import BUILD
+
+
+def word_hash(words):
+    h=0
+    for w in words[:510]:
+        h = ((h << 3 | h >> 13) & 65535) ^ w
+    return h
+
+
+class Board:
+    def __init__(self, tap):
+        self.tap = tap
+
+    def scan(self, command=0):
+        raw = self.tap.user(command, 16)
+        if raw >> 112 != 0x4716:
+            raise OSError(f"No G16 debug signature ({raw:032x}). Load genesis.fs first.")
+        return [(raw >> (i*16)) & 65535 for i in range(7)]
+
+    def ask(self, command):
+        self.scan(command)
+        return self.scan()
+
+    def cpu(self):
+        pc,a,x,ir,steps,flags,ticks = self.ask(0x5000)
+        return dict(pc=pc, a=a, x=x, ir=ir, steps=steps, sp=flags & 31,
+                    rp=(flags>>5)&31, phase=(flags>>10)&3, errors=flags>>13,
+                    hold=(flags>>12)&1, ticks=ticks)
+
+    def video(self):
+        flags,info,refresh,picture,commands,cost,ticks = self.ask(0x5001)
+        return dict(errors=flags>>13, keys=info&255, count=info>>8, refresh=refresh,
+                    picture=picture, commands=commands, cost=cost, ticks=ticks)
+
+    def read(self, address):
+        value,echo,*_ = self.ask(0x4000 | (address & 4095))
+        if echo != address:
+            raise OSError(f"Address mismatch, sent {address}, got {echo}")
+        return value
+
+    def keys(self, mask):
+        self.scan(0x1000 | (mask & 255))
+
+    def control(self, mode):
+        self.scan(0x2000 | mode)
+
+    def wait_hold(self, timeout=1.0):
+        limit = time.monotonic() + timeout
+        while time.monotonic() < limit:
+            cpu = self.cpu()
+            if cpu["hold"] and cpu["phase"]==2:
+                return cpu
+            if cpu["errors"]:
+                raise OSError(f"Hardware status {cpu}")
+        raise TimeoutError(f"Timed out waiting for CPU {cpu}")
+
+    def reset(self, hold=True):
+        self.control(4 if hold else 5)
+        time.sleep(.012)
+        if hold:
+            return self.wait_hold()
+
+    def frame(self, keys):
+        self.keys(keys)
+        self.control(3)
+        return self.wait_hold()
+
+    def step(self):
+        self.control(2)
+        return self.wait_hold()
+
+
+@contextmanager
+def connect(serial=None, program=None):
+    with Link("A",serial) as link:
+        tap = Tap(link)
+        if program:
+            tap.load(program)
+            time.sleep(.2)
+        else:
+            tap.probe()
+        tap.select_user()
+        try:
+            board = Board(tap)
+            board.scan()
+            yield board
+        finally:
+            tap.instruction(2)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--serial")
+    ap.add_argument("--load",action="store_true",help="configure SRAM from build/genesis.fs")
+    ap.add_argument("--reset",action="store_true", help="reboot cartridge")
+    ap.add_argument("--frames",type=int,default=0,help="step from reset, then resume")
+    args=ap.parse_args()
+    with connect(args.serial, BUILD / "genesis.fs" if args.load else None) as board:
+        print("CPU",board.cpu())
+        print("Video",board.video())
+        if args.frames:
+            try:
+                print("Reset",board.reset())
+                for i in range(args.frames):
+                    print("Frame",board.frame(4 if i in (0,2,3) else 0))
+                    time.sleep(.024)
+                    print("Video",board.video())
+            finally:
+                board.reset(False)
+        elif args.reset:
+            board.reset(False)
+
+
+if __name__ == "__main__":
+    main()

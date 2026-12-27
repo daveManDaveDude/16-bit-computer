@@ -1,0 +1,76 @@
+# Genesis engineering journal
+
+## 27 December 2026 · Bring-up
+
+The checkout started empty. The supplied repository had no refs. The only preinstalled
+hardware interface on this Windows host was a dual FTDI-compatible USB debugger. I
+installed OSS CAD Suite locally under the ignored .tools directory and checked its
+release digest. I chose open development tools so that the build can be repeated
+without registering a proprietary tool licence.
+
+* Default openFPGALoader detection failed even outside the sandbox (usb_open -4).
+  Windows already has the working FTDI D2XX driver for both debugger channels. Keep
+  the driver and use a small SRAM-only adapter for A. Reserve B for bidirectional
+  keyboard and diagnostic traffic. Do not replace either USB driver.
+* Start with colour bars, a moving locator, a one-pixel border and live serial
+  telemetry. A successful JTAG transfer alone says nothing about the TV.
+* Choose 1280 × 720 progressive at 60 Hz with a 320 × 180 logical raster. This
+  gives square pixels with exact 4× enlargement and a standard TV signal. The 27 MHz
+  crystal, ×55/4 PLL, 5:1 clock divider and DDR serializers give 742.5 Mb/s per
+  data lane. Use video-only DVI signalling over the HDMI connector initially.
+
+### First light
+
+* ABC truncated the sandbox temporary directory at a hash character, preventing
+  synthesis. Point TEMP, TMP and TMPDIR at the local build directory.
+* JTAG returned 0000081b. Volatile configuration set DONE and the expected
+  USERCODE. The owner confirmed the bars and moving marker on HDMI 2 and then
+  reported slight flicker. Treat video stability separately from configuration.
+* The debugger console worked at 115200 but neither D2XX nor the COM API received
+  a reliable byte stream from the FPGA, even with a direct RX to TX loopback.
+  Moving the UART to the crystal ruled out reliance on the pixel clock. The new
+  internal probe proved that PC-to-FPGA serial bytes do arrive at pin 70.
+* Expose a Gowin ER1 scan register for two-way control and inspection. Synthesis
+  pruned an unused black box until marked keep. Sampling TCK with the 27 MHz
+  system clock was unreliable. A shift register clocked directly from the TAP
+  and one bit of padding at both ends gave zero echo errors over 3 × 1,000
+  transfers. Respect hold checks on TCK as well as setup on the pixel clock.
+
+### Machine and proof
+
+* G16 uses an accumulator, an index register and independent 32-word operand and
+  return stacks. A narrow branch saves a word in small loops. A second word
+  escapes the 12-bit immediate limit. Fetch, operand selection and retirement
+  are separate clocks so the FPGA can infer synchronous block memories.
+* Three descriptions were written separately. The NAND circuit has 5,175
+  two-input nodes before constant folding. The interpreter uses word arithmetic.
+  The Verilog uses case dispatch and synchronous storage. Directed and random
+  lockstep runs matched, including stalled page flips. Yosys SAT discharged the
+  single-retirement miter for arbitrary register values, instruction and
+  memory responses. That proof is scoped to the combinational state transition.
+* The Windows Icarus compiler crashed on exit in a restricted shell that used
+  a sandbox temporary path. The same binary ran normally in the user shell.
+  Kept nonzero exits fatal even when a .vvp happened to exist.
+* Glimmer is a direct compiler with a hand-written scanner, precedence parser
+  and a call graph to save recursive frames. Recursive Fibonacci, edge cases
+  and division tests passed. BITWISE and logical truth are distinct. A check
+  for the X key initially ANDed 8 with 1, so it could never fire. Normalize
+  the key mask before combining it with a Boolean.
+
+### Sundiver first playable
+
+* The 320 × 180 backdrop uses 4-bit pixels with 16 new pens per four rows.
+  The quantized first scene has 370 distinct RGB565 colours. Transparent
+  sprites, 8 × 8 glyphs and spans share a line compositor. It draws one line
+  ahead, with up to 6,600 clocks for each 4× group. A toggle handshake swaps
+  complete lists only in blanking. No external SDRAM is needed.
+* Compared every visible HDMI pixel before encoding, all 921,600 per frame,
+  against the Python renderer for the title and a flight/clipping stress scene.
+  Both passed. Enlarging JTAG to 128 bits exposed four hold violations. Moving
+  the shift data across opposite clock edges cleared hold checks.
+* First combined route (seed 2) used 2,740 LUT4, 1,445 FF and 39/46 block RAMs.
+  The pixel clock passed at 104.11 MHz versus 74.25 required. SRAM USERCODE
+  5eb4 ran the compiled 5,131-word cartridge. The first five stepped frames
+  matched the emulator on every recorded instruction count, display-list
+  checksum and pixel checksum. The first took 16,285 instructions and emitted
+  129 objects. The first 720p frame checksum was 48118 (decimal).

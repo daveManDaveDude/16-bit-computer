@@ -1,0 +1,71 @@
+"""Build Genesis with OSS CAD Suite. Run from the checkout or any other path."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD = ROOT / "build"
+
+
+def environment():
+    suite = Path(os.getenv("YOSYSHQ_ROOT", ROOT / ".tools" / "oss-cad-suite"))
+    env = os.environ.copy()
+    # ABC treats a '#' in some Windows sandbox temp paths as a comment.
+    BUILD.mkdir(exist_ok=True)
+    env.update(TMP=str(BUILD), TEMP=str(BUILD), TMPDIR=str(BUILD))
+    if suite.is_dir():
+        env["YOSYSHQ_ROOT"] = str(suite)
+        env["PATH"] = os.pathsep.join([str(suite / "bin"), str(suite / "lib"), env["PATH"]])
+        if os.name == "nt":
+            env["PYTHON_EXECUTABLE"] = str(suite / "lib" / "python3.exe")
+            # On Windows CreateProcess searches the *parent* PATH.
+            os.environ["PATH"] = env["PATH"]
+    return env
+
+
+def run(args, logfile=None):
+    print("+", " ".join(map(str, args)), flush=True)
+    start = time.monotonic()
+    result = subprocess.run(args, cwd=ROOT, env=environment(), stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+    if logfile:
+        (BUILD / logfile).write_text(result.stdout, encoding="utf-8")
+    if result.returncode:
+        print(result.stdout[-3600:])
+        raise SystemExit(f"{args[0]} failed ({result.returncode}): see {logfile}")
+    for line in result.stdout.splitlines():
+        if not logfile or "Max frequency" in line or "ERROR:" in line or "Device utilisation" in line:
+            print(line)
+    print(f"{time.monotonic() - start:.1f} s", flush=True)
+    return result.stdout
+
+
+def build(name, seed=2):
+    BUILD.mkdir(exist_ok=True)
+    out = "build/" + name
+    files = ["video", "phy", "serial", "probe"]
+    if name == "bars":
+        files.append("bars")
+    else:
+        files += ["cpu", "display", "system", "top"]
+    sources = " ".join("rtl/" + f + ".v" for f in files)
+    run(["yosys", "-p", f"read_verilog -sv {sources}; synth_gowin -top top -json {out}.json"],
+        name + "-synth.log")
+    run(["nextpnr-himbaechel", "--json", out + ".json", "--write", out + "-routed.json",
+         "--device", "GW2AR-LV18QN88C8/I7", "--vopt", "family=GW2A-18C",
+         "--vopt", "cst=rtl/tang.cst", "--freq", "74.25", "--seed", str(seed),
+         "--sdc", "rtl/timing.sdc",
+         "--report", out + "-timing.json"], name + "-route.log")
+    run(["gowin_pack", "-d", "GW2A-18C", "-o", out + ".fs", out + "-routed.json"],
+        name + "-pack.log")
+    print(ROOT / (out + ".fs"))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("target", choices=["bars", "genesis"], default="genesis", nargs="?")
+    parser.add_argument("--seed", type=int, default=2)
+    options = parser.parse_args()
+    build(options.target, options.seed)

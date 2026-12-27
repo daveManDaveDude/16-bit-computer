@@ -1,0 +1,311 @@
+# SUNDIVER / combat simulation. All positions are in logical screen pixels.
+# x positions in the enemy and shot arrays are centers.
+const columns = 9
+const ships = 36
+const shots = 8
+const bombs = 7
+const ground = 155
+var score, wave, lives, chain, chain_time, charge, boost, invincible
+var pilot, speed, cooldown, age, state, timer, paused, shield[3]
+var hull[ships], ex[ships], ey[ships], kind[ships], hit[ships], alive
+var ox, oy, drift, march, fire_at, dive_at, diver, direction
+var sx[shots], sy[shots], vx[shots], bx[bombs], by[bombs], dx[bombs]
+var boomx[9], boomy[9], boomage[9], fx
+var flagship, center, altitude, damage, boss_max, stage, level
+var courier, supply, drop_x, drop_y, earned, extra
+
+proc explode(x,y)
+  boomx[fx] = x
+  boomy[fx] = y
+  boomage[fx] = 12
+  fx = fx + 1
+  if fx = 9
+    fx = 0
+  end
+end
+
+proc silence()
+  var i
+  for i = 0 to bombs-1
+    by[i] = 0
+  end
+end
+
+proc ready()
+  var i, r, c, idx
+  age = 0
+  diver = -1
+  ox = 0
+  oy = 24
+  drift = 1
+  march = 0
+  chain = 0
+  chain_time = 0
+  level = wave
+  if level > 9
+    level = 9
+  end
+  fire_at = 50
+  dive_at = 165 - (level << 3)
+  earned = 0
+  extra = 0
+  supply = 0
+  courier = -1
+  drop_y = 0
+  cooldown = 0
+  boost = 0
+  invincible = 70
+  silence()
+  for i = 0 to shots-1
+    sy[i] = 0
+  end
+  for i = 0 to 8
+    boomage[i] = 0
+  end
+  for i = 0 to 2
+    shield[i] = 5
+  end
+  flagship = (wave % 3) = 0
+  boss_max = 18 + level + level
+  damage = 0
+  center = 160
+  altitude = 38
+  alive = 0
+  idx = 0
+  for r = 0 to 3
+    for c = 0 to columns-1
+      hull[idx] = 1
+      if flagship
+        if (r < 2) | (r = 3)
+          hull[idx] = 0
+        end
+      elseif (wave > 1) & (r = 0) & ((c & 1) = 0)
+        hull[idx] = 2
+      end
+      if hull[idx]
+        alive = alive + 1
+      end
+      kind[idx] = 2 + (r % 3)
+      hit[idx] = 0
+      ex[idx] = 56 + c*26
+      ey[idx] = oy + r*18
+      idx = idx + 1
+    end
+  end
+  state = 1
+  timer = 77
+  sfx(5)
+end
+
+proc launch()
+  score = 0
+  lives = 3
+  wave = 1
+  pilot = 160
+  speed = 0
+  paused = 0
+  charge = 3
+  fx = 0
+  stage = 0
+  ready()
+end
+
+proc lose()
+  if invincible | boost
+    return
+  end
+  explode(pilot, ground)
+  sfx(4)
+  lives = lives - 1
+  chain = 0
+  invincible = 112
+  silence()
+  if lives = 0
+    state = 4
+    timer = 50
+    sfx(8)
+  end
+end
+
+proc award(points)
+  if (chain_time > 0) & (chain < 5)
+    chain = chain + 1
+  elseif chain_time = 0
+    chain = 1
+  end
+  chain_time = 90
+  score = score + points*chain
+  if ugt(score, best)
+    best = score
+  end
+  if charge < 10
+    charge = charge + 1
+  end
+end
+
+proc blast(x,y,v)
+  var i
+  for i = 0 to bombs-1
+    if by[i] = 0
+      bx[i] = x
+      by[i] = y
+      dx[i] = v
+      return
+    end
+  end
+end
+
+proc shoot(x,v)
+  var i
+  for i = 0 to shots-1
+    if sy[i] = 0
+      sx[i] = x
+      sy[i] = ground - 10
+      vx[i] = v
+      return
+    end
+  end
+end
+
+proc steer()
+  var v
+  v = 0
+  if pad & left
+    v = v - 2
+  end
+  if pad & right
+    v = v + 2
+  end
+  pilot = pilot + v
+  if pilot < 13
+    pilot = 13
+  elseif pilot > 306
+    pilot = 306
+  end
+  if cooldown
+    cooldown = cooldown - 1
+  end
+  if ((edge & burst) != 0) & (charge = 10)
+    boost = 180
+    charge = 0
+    silence()
+    sfx(6)
+  end
+  if (((pad & fire) | auto) != 0) & (cooldown = 0) & (state = 2)
+    if boost
+      shoot(pilot-5, -1)
+      shoot(pilot+5, 1)
+      shoot(pilot,0)
+      cooldown = 8
+    else
+      shoot(pilot,0)
+      cooldown = 10
+    end
+    sfx(1)
+  end
+end
+
+proc sweep()
+  var i, c, r, idx, fired, candidate, gap, x, y, offset
+  march = march + 4 + level
+  if alive < 14
+    march = march + 3
+  end
+  if march >= 14
+    march = march - 14
+    ox = ox + drift
+    if (ox >= 35) | (ox <= -35)
+      drift = -drift
+      if !flagship
+        oy = oy + 3
+        if oy > 70
+          oy = 70
+        end
+      end
+    end
+  end
+  if flagship
+    center = 72 + (triangle(age,127) + triangle(age>>1,63))
+    altitude = 33 + (triangle(age>>2,15)>>1)
+  end
+  if (dive_at = 0) & (diver = -1) & (alive > 0)
+    candidate = (dice() & 31)
+    for i = 0 to ships - 1
+      if hull[candidate] > 0
+        diver = candidate
+        direction = 1
+        if ex[diver] > pilot
+          direction = -1
+        end
+        break
+      end
+      candidate = candidate + 1
+      if candidate = ships
+        candidate = 0
+      end
+    end
+    dive_at = 180 - level*10
+  end
+  if dive_at > 0
+    dive_at = dive_at - 1
+  end
+  idx = 0
+  for r = 0 to 3
+    y = oy + r*18
+    x = 54 + ox
+    for c = 0 to columns-1
+      if hull[idx]
+        if hit[idx]
+          hit[idx] = hit[idx] - 1
+        end
+        if idx = diver
+          ey[idx] = ey[idx] + 1 + (age & 1)
+          ex[idx] = ex[idx] + direction
+          if (ex[idx] < 12) | (ex[idx] > 307)
+            direction = -direction
+          end
+          if (abs(ey[idx]-ground) < 9) & (abs(ex[idx]-pilot) < 12)
+            lose()
+          end
+          if ey[idx] > 176
+            diver = -1
+          end
+        else
+          offset = triangle((age>>2) + (c<<1) + r, 7)
+          ex[idx] = x
+          ey[idx] = y + (offset>>1)
+        end
+      end
+      idx = idx + 1
+      x = x + 26
+    end
+  end
+  fire_at = fire_at - 1
+  if fire_at = 0
+    fire_at = 58 - (level << 2)
+    if flagship & (damage < boss_max)
+      blast(center-17,altitude+8,-1)
+      blast(center,altitude+11,0)
+      blast(center+17,altitude+8,1)
+    elseif alive
+      candidate = dice() % ships
+      for i = 0 to ships-1
+        if hull[candidate] & 3
+          gap = pilot - ex[candidate]
+          fired = 0
+          if gap > 18
+            fired = 1
+          elseif gap < -18
+            fired = -1
+          end
+          blast(ex[candidate],ey[candidate]+3,fired)
+          break
+        end
+        candidate = candidate + 1
+        if candidate = ships
+          candidate = 0
+        end
+      end
+    end
+  end
+end

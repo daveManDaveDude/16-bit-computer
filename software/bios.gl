@@ -1,0 +1,162 @@
+# Beacon firmware. G16 boot ABI, input edges, text and graphics primitives.
+const left = 1
+const right = 2
+const fire = 4
+const burst = 8
+const pause = 16
+const menu = 32
+const board = 64
+const ink = 1
+const deep = 2
+const navy = 3
+const steel = 4
+const mist = 5
+const ice = 6
+const white = 7
+const mint = 8
+const cyan = 9
+const salmon = 10
+const red = 11
+const orange = 12
+const gold = 13
+const lilac = 14
+const lime = 15
+var pad, edge, released, oldpad, auto, frame, both, hold
+var random, best
+
+proc boot()
+  random = 1527
+  best = 0
+  oldpad = 0
+  hold = 0
+  auto = 0
+  frame = 0
+end
+
+proc sample()
+  pad = keys()
+  if pad & board
+    auto = 1
+  elseif pad & fire
+    auto = 0
+  end
+  both = (pad & 3) = 3
+  if both
+    hold = hold + 1
+    if hold = 1
+      pad = pad | burst
+    end
+    if hold = 65
+      pad = pad | pause
+    end
+    if hold = 145
+      pad = pad | menu
+    end
+  else
+    hold = 0
+  end
+  edge = pad & ~oldpad
+  released = oldpad & ~pad
+  oldpad = pad
+  frame = ticks()
+end
+
+proc dice()
+  random = random ^ (random << 7)
+  random = random ^ (random >> 9)
+  random = random ^ (random << 8)
+  return random
+end
+
+# A command is a position word followed by an attribute word.
+proc sprite(id, sx, sy, colour)
+  put((id << 9) | (sx & 511))
+  put((colour << 8) | (sy & 255))
+end
+
+# One span is 1..128 pixels across and 1..8 pixels high.
+proc span(sx, sy, width, height, colour)
+  if (width > 0) & (height > 0)
+    put(((width-1) << 9) | (sx & 511))
+    put(32768 | ((height-1) << 12) | (colour << 8) | (sy & 255))
+  end
+end
+
+proc box(sx, sy, width, height, colour)
+  var w, h, xpos, ystep
+  h = height
+  while h > 0
+    ystep = h
+    if h > 8
+      ystep = 8
+    end
+    w = width
+    xpos = sx
+    while w > 128
+      span(xpos, sy, 128, ystep, colour)
+      w = w - 128
+      xpos = xpos + 128
+    end
+    span(xpos, sy, w, ystep, colour)
+    sy = sy + ystep
+    h = h - ystep
+  end
+end
+
+proc text(sx, sy, colour, ptr)
+  var ch
+  ch = read(ptr)
+  while ch
+    if ch > 32
+      sprite((ch & 63) ^ 96, sx, sy, colour)
+    end
+    ptr = ptr + 1
+    sx = sx + 6
+    ch = read(ptr)
+  end
+end
+
+proc num(sx, sy, colour, n, digits)
+  var i, bit, digit
+  sx = sx + (digits << 2) + (digits << 1) - 6
+  for i = 1 to digits
+    digit = n % 10
+    sprite(80 + digit, sx, sy, colour)
+    sx = sx - 6
+    n = n / 10
+  end
+end
+
+proc hex4(sx, sy, colour, n)
+  var k, d
+  for k = 3 to 0 step -1
+    d = (n >> (k << 2)) & 15
+    if d > 9
+      d = d + 7
+    end
+    sprite(80 + d, sx, sy, colour)
+    sx = sx + 6
+  end
+end
+
+proc triangle(n, mask)
+  if n & (mask+1)
+    return mask - (n & mask)
+  end
+  return n & mask
+end
+
+proc abs(n)
+  if n < 0
+    return -n
+  end
+  return n
+end
+
+proc panel(sx, sy, w, h, accent)
+  box(sx+2, sy+3, w, h, ink)
+  box(sx, sy, w, h, deep)
+  box(sx, sy, w, 1, accent)
+  box(sx, sy+1, 2, h-1, navy)
+  box(sx+2, sy+h-1, w-2, 1, navy)
+end

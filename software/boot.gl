@@ -1,0 +1,42 @@
+# Reset vector enters Beacon, then starts the cartridge front end.
+include "bios.gl"
+include "sundiver.gl"
+include "beacon.gl"
+
+proc main()
+  boot()
+  task = 0
+  choice = 0
+  while 1
+    sample()
+    if edge & menu
+      if task = 2
+        task = 0
+      else
+        if task = 1
+          saved = 1
+          paused = 1
+        end
+        task = 2
+      end
+    elseif task = 0
+      if edge & (fire | left | right | burst)
+        task = 1
+        saved = 0
+        launch()
+      end
+    elseif task = 1
+      update()
+    else
+      dispatch()
+    end
+    if task = 0
+      title()
+    elseif task = 1
+      scene()
+    else
+      desktop()
+    end
+    show()
+  end
+end
