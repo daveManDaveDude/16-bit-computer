@@ -9,7 +9,9 @@
 Extract the ZIP and open **build/Genesis.html**. Hold **Space** to launch and
 fire, steer with the **arrow keys** and press **X** when the Flux meter is full.
 **P** pauses, **F** fills the screen, **M** enables effects and **Esc** opens
-Beacon OS. The simulator runs offline in a desktop browser.
+Beacon OS. The simulator runs offline in a desktop browser. Try **Watch
+flight** on a fresh title screen to see the first carrier battle. Press a
+game key at any point to take over.
 
 On the Tang Nano 20K, connect USB and HDMI. With the stock Windows D2XX driver
 and Python 3.11+, run **Load FPGA.cmd** from the extracted ZIP. This is
@@ -100,6 +102,8 @@ desktop and game recordings through the simulators and Verilog. Add
 `--timed 4` for four additional workers checking NAND propagation on
 every instruction. For a headless gate render use
 `python -m genesis run software/boot.gl --gates --png build/title.png`.
+An optional [full video check](docs/testing.md#digital-video-receiver)
+uses Verilator to recover every pixel from the three encoded video lanes.
 The verification build leaves the board untouched. To configure volatile SRAM
 on Windows run `python -m tools.board --load`. For the controller use
 `python -m tools.pad`. See [testing](docs/testing.md) for physical replays

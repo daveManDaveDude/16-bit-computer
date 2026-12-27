@@ -13,7 +13,7 @@ FILES = ["build/Genesis.html","build/genesis.fs","Play Sundiver.cmd","Load FPGA.
          "Load Cartridge.cmd","build/program.hex","build/forge.hex","tools/disk.py","tools/workshop.py",
          "FPGA Controller.cmd","tools/__init__.py","tools/board.py","tools/pad.py","tools/pad_audio.py",
          "tools/fpga.py","tools/tang.py","docs/play.md","docs/orbit.md","docs/glimmer.md",
-         "docs/forge.md","docs/architecture.md","examples/hello.gl","examples/drift.gl"]
+         "docs/forge.md","docs/architecture.md","examples/hello.gl","examples/drift.gl","examples/flight.keys"]
 FILES += [str(p.relative_to(ROOT).as_posix()) for folder in ("software","compiler")
           for p in sorted((ROOT/folder).glob("*.gl"))]
 
@@ -51,6 +51,7 @@ def package(output):
         "PROJECT GENESIS  /  SUNDIVER\r\n\r\n"
         "Extract the entire archive. Open build/Genesis.html in a desktop browser.\r\n"
         "Hold Space to launch and shoot. Arrows move. X activates Nova. Esc opens Beacon.\r\n"
+        "Or choose Watch flight on the fresh title screen and take over with a game key.\r\n"
         "Press M for browser effects. On a Tang Nano 20K run Load FPGA.cmd.\r\n"
         "Video only over HDMI. Uses volatile SRAM. Requires Windows,\r\n"
         "Python 3.11+ and the stock D2XX driver. Use FPGA Controller.cmd for PC keys.\r\n"

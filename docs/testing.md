@@ -33,6 +33,8 @@ on 127.0.0.1 port 7616. The game needs no server when bundled.
 | [Forge RTL](../tests/forge_tb.v) | Compile the minimal sprite on the Verilog CPU. In full mode the RTL executes both generations and builds Beacon with Sundiver. Check all words, RAM usage, data boundaries, token counts and exact retirement counts against the Python processor. |
 | [Workshop](../tests/workshop_tb.vh) | Repeat through the actual synchronous program memory, loader and disk cache. Check word-for-word upload, normal INPUT/OUT, stale IDs, corrupted transfers and dirty writeback. Full mode exercises evictions over the complete bootstrap. |
 | [Video](../tests/test_video.py) | Compare all 57,600 logical samples from the NAND and reference renderers, then 921,600 active RTL pixels per frame for two scenes. Validate sync timing, clipping, mirroring, doubling and scan digest. |
+| [Command line](../tests/test_cli.py) | Assemble and disassemble, compare gate and ISA PNGs, preserve the colour mode of the last visible page after HALT and protect the input file. |
+| [Digital receiver](../tools/scanout.py) | Optional full-rate Verilog scanout. Check the CPU before every retirement and decode the three video lanes through active and blanking intervals. |
 | [Sound](../tests/test_audio.py) | Check 106,496 NAND voice updates, 35,000 mixed stereo samples and 72,000 audio packet characters. Decode three 720p game frames, including control intervals, 4,500 packets, clock continuity, start markers and 2,400 audio frames. |
 | [Link](../tests/test_links.py) | Decode all 65,536 ordered byte pairs, check control codes, running bias and NAND symbols against RTL. Exercise all UART bytes and framing faults. |
 | [Workbench](../tests/simulator.js) | Compare JS gate and instruction execution, RAM, stacks, live probes, delayed events and breakpoint handling. |
@@ -62,6 +64,15 @@ also compare the winning object, pen, RGB565 value and expanded colour
 at every logical pixel. RTL video timing and the physical USB probe have
 separate tests.
 
+The browser's **Watch flight** uses [the same recording](../examples/flight.keys).
+The first line identifies the unpadded ROM by the SHA-256 digest of its
+little-endian words. Each following line has 60 hex digits, one controller
+mask per frame. The bundle offers the demo only for the corresponding ROM.
+The gameplay test regenerates all 3,180 masks and compares the recording
+byte for byte after normalizing line endings. After deliberately changing
+the game, review the playtest and use `node tests/gameplay.js --record`
+followed by `python -m tools.web` to make an updated demo.
+
 ### Testing every delay
 
 ```sh
@@ -84,6 +95,37 @@ time is the number of subsequent delay groups before quiescence.
 For a short test reuse the generated inputs with
 `python -m tools.endurance --limit 6 --timed`.
 
+## Digital video receiver
+
+Run the regular verification suite first to build the ROM and create the
+two input recordings. This additional test needs Verilator 5, GNU make,
+g++ and Python 3. On Windows the pinned OSS CAD Suite supplies Verilator.
+The second command uses an existing WSL distribution for the C++ build
+and receiver. Use the command appropriate to your system.
+
+```sh
+python -m tools.scanout --full
+python -m tools.scanout --wsl Ubuntu-24.04 --full
+```
+
+Omit `--full` to run the first six frames of each recording. The
+[test wrapper](../tests/scanout.v) joins the production CPU, synchronous
+memory, two-page mailbox, display, raster and video-only encoder. The
+simulated clocks have four system rising edges per eleven pixel rising
+edges. The CPU can only publish a page through the normal vertical
+blanking handshake. All 1,237,500 pixel clocks per frame run, including
+the last six symbols still in the pipelines when the frame ends.
+
+A [separate process](../tests/scanout.js) sends the ISA registers, opcode
+and write address before every instruction, and all 57,600 logical NAND
+RGB565 pixels with each SHOW. The [receiver](../tests/scanout.cpp)
+recovers the eight-bit components directly from the received ten-bit
+symbols. It checks transition count, running disparity, sync, channel
+order, bit expansion, all 16 physical copies of each logical pixel, and
+the completed scan hash. Negative tests alter an accumulator bit and the
+last pixel of a frame. The receiver must reject both. This check ends at
+the serializer inputs and cannot measure cable or TV behaviour.
+
 ## Formal boundary
 
 `python -m tools.prove` generates a Verilog comparison circuit from the NAND
@@ -93,9 +135,19 @@ of a nonhalted processor. Register values, instruction bits, operands and
 memory responses are arbitrary two-state inputs. It checks next PC, A, X,
 SP, RP, halt and the address and effect signals.
 
-That result does not prove the memories or their initial contents, the fetch
-pipeline, stalled swaps, the PLL, asynchronous electrical timing or the game
-as a whole. Sequential tests and measurements exercise those other paths.
+A second [read-only monitor](../tests/phase_check.vh) observes an arbitrary
+CPU clock edge. It checks fetch and operand addresses, instruction and
+stack reads, state changes, reset, disabled retirement, halted states,
+SHOW backpressure and effects. After mapping the two stacks to registers,
+the proof removes memory initialization constraints. An arbitrary watched
+index covers all 32 slots of both stacks, including untouched words.
+Negative controls inject an always-zero operand read, an incorrect CALL
+return address and a premature SHOW in disposable copies of the RTL.
+The solver must find a counterexample for each one.
+
+The proofs assume two-state signals and arbitrary memory responses. They
+leave external RAM and ROM contents, the video handshake across clocks,
+PLL, electrical timing and the behaviour of the whole game to separate tests.
 The browser draws a bounded neighbourhood of a selected gate with feedback
 shown as repeated wire IDs. One delay unit is a simulation convention.
 Register pins settle before a fetched instruction, followed by memory

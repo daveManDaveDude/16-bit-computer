@@ -3,6 +3,11 @@
 Open **build/Genesis.html** in the extracted archive. This exercise runs
 entirely in the browser. It leaves an attached board alone.
 
+For a repeatable example choose **Watch flight** on a fresh title screen.
+At the end choose **Rewind**, drag the frame slider to the left end, then
+press Page Up three times. Frame 02760 shows the carrier and its escorts.
+Select **Display → Probe a pixel** to trace the carrier's blue core.
+
 ## Who drew the ship?
 
 1. Use **Instruction engine**. Hold **Space** to launch and wait until the

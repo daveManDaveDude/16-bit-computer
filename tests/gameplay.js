@@ -3,6 +3,7 @@
 "use strict";
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
+const {createHash}=require("node:crypto");
 require("../web/machine.js");
 const cart=require("../build/game.json"),net=require("../build/fabric.json");
 function witness(sim, display, k) {
@@ -72,6 +73,14 @@ function play(limit=18000) {
     console.log({frames:inputs.length,maxCost,maxObjects,score,boosts,longest});
     assert(reached && boosts>0 && score>0 && longest>1);
     assert(maxCost<150000 && maxObjects<255);
+    const bytes=Buffer.alloc(cart.rom.length*2);
+    cart.rom.forEach((w,i)=>bytes.writeUInt16LE(w,i*2));
+    const digest=createHash("sha256").update(bytes).digest("hex");
+    const masks=inputs.map(k=>k.toString(16)).join("").match(/.{1,60}/g);
+    const demo=[digest,...masks].join("\n")+"\n";
+    if(process.argv.includes("--record"))fs.writeFileSync("examples/flight.keys",demo);
+    assert.equal(fs.readFileSync("examples/flight.keys","ascii").replaceAll("\r",""),demo,
+                 "Demo input changed. Review the flight, then use node tests/gameplay.js --record to update it.");
     fs.writeFileSync("build/flight.bin",Uint8Array.from(inputs));
     fs.writeFileSync("build/flight.json",JSON.stringify(trace));
     fs.writeFileSync("build/scenes.json",JSON.stringify(gallery));

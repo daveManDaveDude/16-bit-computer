@@ -355,3 +355,51 @@ without registering a proprietary tool licence.
   there stopped execution at $0B69. Drawing thousands of disassembly rows
   made scrolling slow, so the listing now keeps just the visible rows
   and a margin. Checked the rewind controls at 375 CSS pixels as well.
+
+### Replay through the whole CPU
+
+* Ran `python -m tools.verify --endurance --full --timed 4`. Both
+  recordings passed all 74,378,622 instruction checks. The four timed
+  workers per recording observed 59,322,791,525 CPU pin and gate changes
+  across 4,437,597,972 settling units. Every settled wire matched. The
+  NAND and instruction renderers agreed on all 218,707,200 logical
+  pixels, including pen and winning object.
+* The original SAT comparison started at an accepted retirement. Added
+  a second check on an arbitrary clock edge. It covers phase changes,
+  address selection, sampled instruction and operands, reset, halt,
+  stalls, both stacks and all visible retirement effects. The zeroed
+  stack initializers could hide an incorrect read on the first edge.
+  Removed the initialization assumptions in this proof and observed a
+  symbolic stack slot. Verified that the solver finds a counterexample
+  for an always-zero read, a wrong CALL return address and an early SHOW.
+* The integrated Verilog Workshop, including cache evictions, completed
+  both generations in 11,269,426 instructions each, then built the game
+  and OS in 10,720,349. All 5,517 compiler and 6,850 game words matched.
+* Packed the physical test's 3,180 input masks in the offline workbench,
+  bound to the game ROM digest. A fresh title offers Watch flight. The
+  browser stopped at frame 3,180 with 4,350 points and two lives.
+  Rewound into the carrier fight at frame 2,760 and took control with
+  one arrow key. Tested the same action with touch controls at 375
+  pixels wide. A custom Drift cartridge had no demo controls.
+
+### Following every pixel to the serializer
+
+* The Icarus endurance bench accepts display requests early to avoid
+  simulating blank lines. The physical JTAG scan hashes can collide.
+  To check the entire path without either shortcut I added a separate
+  Verilator bench using the production processor, synchronous memories,
+  mailbox, raster, Vesper and video-only TMDS link. A Node process
+  streams raw architectural state and NAND pixels to a C++ decoder.
+* GNU make in WSL interpreted the Windows drive letter in Verilator's
+  generated dependencies as a target pattern. Passed the Linux tool
+  path and rebuilt all objects for that configuration. No additional
+  package or driver was installed. Checked the clock alignment over
+  three frames, then flipped a bit in A and the last logical pixel in
+  separate reference streams. The receiver rejected both faults.
+* The full dual-clock run passed all 3,797 frames. It compared every
+  retirement, 7,860,346 RAM stores, 3,499,315,200 visible physical
+  pixels and 1,199,472,300 blanking clocks. All 14,096,362,500 TMDS
+  symbols decoded correctly. The 617 desktop frames took 90.7 seconds
+  and the 3,180 game frames took 464.3 seconds. This establishes what
+  reached the serializer inputs in simulation. The real TV check remains
+  the separate evidence for a stable picture.

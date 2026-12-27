@@ -7,6 +7,15 @@ All program code, art, source and debugger panels are inside that file. There
 is no installation, network connection or local server to set up. On Windows
 you can also double-click **Play Sundiver.cmd**.
 
+**Watch flight** below the fresh title screen starts a 53-second replay
+from reset. The recorded switches light up as the pilot steers, fires and
+uses Nova. At normal speed the first carrier appears after about 43 seconds.
+Press a game key or choose **Take control** any time to fly from there.
+The recording ends paused on wave four, with 4,350 points and two lives.
+To practise the carrier fight, open **Rewind**, go back to frame 02760,
+press **Run** and take over. Restart the computer to see the demo button
+again. Restart clears game progress and the current recording.
+
 ## Start on the Tang Nano 20K
 
 Connect the board by its USB-C data port and plug its video output into an

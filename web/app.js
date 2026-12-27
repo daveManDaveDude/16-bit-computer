@@ -31,6 +31,8 @@ const {hex,disasm,signed,RecordedComputer,Display}=G16;
 const original=window.CARTRIDGE, cart={...original,title:"Sundiver"};
 const cpu=new RecordedComputer(cart,window.FABRIC), video=new Display(cart.art);
 const tape=new G16.Rewind(cpu);
+const flight=Uint8Array.from(window.FLIGHT||"",digit=>parseInt(digit,16));
+let watching=false,fresh=true;
 const ctx=$("screen").getContext("2d",{alpha:false});
 const img=ctx.createImageData(320,180);
 const pixels=new Uint32Array(img.data.buffer);
@@ -79,6 +81,22 @@ function toast(text) {
     $("toast").textContent=text;$("toast").classList.add("show");
     holdTimer=setTimeout(()=>$("toast").classList.remove("show"),2400);
 }
+function flightButton() {
+    const b=$("flight");
+    b.hidden=!flight.length||cart.rom!==original.rom||tape.opened||(!fresh&&!watching);
+    if(!b.hidden) {
+        b.innerHTML=icon("play")+(watching?"Take control":"Watch flight");
+        b.title=watching?"Continue with your own controls":"Restart from the title with 53 seconds of recorded controls";
+    }
+}
+function takeControl() {
+    if(!watching&&!fresh)return;
+    const ended=watching&&cpu.ticks===flight.length;
+    if(watching&&running)$("status").textContent="Running";
+    watching=fresh=false;
+    flightButton();
+    if(ended&&!tape.opened)setRun(true);
+}
 function setRun(val,stepped=false) {
     if(val&&cpu.halted){toast("CPU halted. Reset to run again.");return;}
     if(val)continueHere();
@@ -89,7 +107,7 @@ function setRun(val,stepped=false) {
     $("power").innerHTML=icon(val?"pause":"play")+(val?"Pause":"Run");
     $("power").title=val?"Pause simulation (F5)":"Run simulation (F5)";
     $("led").classList.toggle("paused",!val);
-    $("status").textContent=cpu.halted?"Halted":val?"Running":"Paused";
+    $("status").textContent=cpu.halted?"Halted":val?(watching?"Demo":"Running"):"Paused";
     if(capture){cpu.capture(true,timed);$("fps").textContent="0";}
     refresh(true);
 }
@@ -115,8 +133,16 @@ function frameComplete() {
     nextCharacter();
     tape.mark();
     $("bezel").classList.toggle("basic",!!(cpu.output&256));
+    if(watching){
+        showKeys(cpu.keys);
+        if(cpu.ticks===flight.length){
+            if(running)setRun(false);
+            toast("Wave 4 · Press a game key to take control");
+        }
+    }
 }
 function historyBar() {
+    flightButton();
     $("historyBar").hidden=!tape.opened;
     $("rewind").setAttribute("aria-expanded",String(tape.opened));
     if(!tape.opened)return;
@@ -141,6 +167,7 @@ function visit(step) {
     tape.seek(step,timed);
     $("status").textContent=cpu.halted?"Halted":step===tape.tip?"Paused":"Review";
     $("bezel").classList.toggle("basic",!!(cpu.output&256));
+    showKeys(cpu.keys);
     history.fill(0);
     for(let i=0;i<history.length;i++)
         history[i]=tape.rows[tape.index-i]?.lastSteps||0;
@@ -150,16 +177,21 @@ function visit(step) {
     refresh(true);
 }
 function continueHere() {
-    if(!tape.opened)return;
-    if(tape.commit()){
-        inputQueue.length=0;
-        held.clear();applyKeys();pending=0;
+    if(tape.opened){
+        if(tape.commit())inputQueue.length=0;
+        historyBar();
+        applyKeys();
     }
-    historyBar();
+    if(watching&&cpu.ticks===flight.length){
+        watching=fresh=false;
+        flightButton();
+        applyKeys();
+    }
 }
 function latest() {
     visit(tape.tip);
-    continueHere();
+    tape.commit();
+    historyBar();applyKeys();
 }
 $("rewind").onclick=()=>tape.opened?latest():review();
 $("latest").onclick=latest;
@@ -183,7 +215,10 @@ $("putOrigin").onclick=()=>{
 };
 function latchKeys() {
     // A short press during a slow gate frame belongs to the NEXT frame.
-    if(cpu.steps===cpu.start){cpu.keys=keys|pending;pending=0;}
+    if(cpu.steps===cpu.start){
+        cpu.keys=watching?flight[cpu.ticks]:keys|pending;
+        pending=0;
+    }
 }
 function next(how) {
     resumeStudio=false;
@@ -208,17 +243,25 @@ function next(how) {
     if(cpu.ticks!==old)frameComplete();
     follow=true;setRun(false,true);
 }
-function restart() {
+function restart(demo=false) {
     stopEffects();
+    watching=demo;fresh=!demo;skipBreak=false;
     cpu.reset(timed);history.fill(0);keys=pending=0;lastPaint=null;inputQueue.length=0;held.clear();applyKeys();
     tape.clear();historyBar();
     $("bezel").classList.remove("basic");
-    setRun(true);toast("Computer restarted");
+    setRun(true);toast(demo?"Recorded flight · Press a game key to take control":"Computer restarted");
 }
 $("power").onclick=()=>setRun(!running);
 $("step").onclick=()=>next("step");
 $("frame").onclick=()=>next("frame");
-$("reset").onclick=restart;
+$("reset").onclick=()=>restart();
+$("flight").onclick=()=>{
+    if(watching){
+        takeControl();applyKeys();
+        if(!running)setRun(true);
+    }else if(fresh&&cart.rom===original.rom&&flight.length)restart(true);
+    $("screen").focus({preventScroll:true});
+};
 let raster;
 $("engine").onchange=e=>{
     if(steppingFrame)setRun(false);
@@ -297,11 +340,14 @@ function playEffect(id){
 }
 const keyMap={ArrowLeft:1,KeyA:1,ArrowRight:2,KeyD:2,Space:4,Enter:4,KeyZ:4,KeyX:8,ShiftLeft:8,ShiftRight:8,KeyP:16,Escape:32};
 const held=new Map();
+function showKeys(mask){
+    for(const el of document.querySelectorAll("[data-mask],[data-key]"))
+        el.classList.toggle("held",!!(mask & +(el.dataset.mask||el.dataset.key)));
+}
 function applyKeys() {
     keys=0;
     for(const v of held.values())keys|=v;
-    for(const el of document.querySelectorAll("[data-mask],[data-key]"))
-        el.classList.toggle("held",!!(keys & +(el.dataset.mask||el.dataset.key)));
+    showKeys(watching||tape.opened?cpu.keys:keys);
 }
 function key(e,down) {
     if(!down&&held.delete(e.code)){applyKeys();return;}
@@ -321,7 +367,7 @@ function key(e,down) {
     if(m) {
         if(e.code==="Enter"&&e.target.tagName==="BUTTON")return;
         e.preventDefault();
-        if(down){if(!e.repeat)pending|=m;held.set(e.code,m);}
+        if(down){takeControl();if(!e.repeat)pending|=m;held.set(e.code,m);}
         else held.delete(e.code);
         applyKeys();return;
     }
@@ -333,7 +379,7 @@ window.addEventListener("keydown",e=>key(e,true));
 window.addEventListener("keyup",e=>key(e,false));
 window.addEventListener("blur",()=>{held.clear();pending=0;applyKeys();});
 for(const el of document.querySelectorAll("[data-key]")) {
-    el.onpointerdown=e=>{e.preventDefault();el.setPointerCapture(e.pointerId);const m=+el.dataset.key;held.set(el,m);pending|=m;applyKeys();};
+    el.onpointerdown=e=>{e.preventDefault();el.setPointerCapture(e.pointerId);takeControl();const m=+el.dataset.key;held.set(el,m);pending|=m;applyKeys();};
     el.onlostpointercapture=()=>{held.delete(el);applyKeys();};
 }
 const parts=[
@@ -393,7 +439,8 @@ function inspector() {
     const src=cart.locations[pc];
     $("partName").textContent=parts[part][0];
     $("tickLabel").textContent="FRAME  "+String(cpu.ticks).padStart(5,"0");
-    const lives=[keys,true,running,running,cpu.front.length,performance.now()-pulse<180];
+    const switches=watching||tape.opened?cpu.keys:keys;
+    const lives=[switches,true,running,running,cpu.front.length,performance.now()-pulse<180];
     for(let i=0;i<parts.length;i++) {
         const b=$("map").children[i];
         b.classList.toggle("picked",i===part);
@@ -414,7 +461,7 @@ function inspector() {
                 (cpu.lastSteps/1500).toFixed(1)+'% budget</span></div>',true));
     } else if(part===0) {
         html=block("Input bus",bits(cpu.keys)+row("Port value","$"+hex(cpu.keys)))+
-          block("Live switches",["Left","Right","Fire","Flux","Pause","Desk"].map((n,i)=>row(n,keys&(1<<i)?"Closed":"Open",keys&(1<<i)?"on":"")).join(""))+
+          block(watching||tape.opened?"Recorded switches":"Live switches",["Left","Right","Fire","Flux","Pause","Desk"].map((n,i)=>row(n,switches&(1<<i)?"Closed":"Open",switches&(1<<i)?"on":"")).join(""))+
           block("Keyboard",row("Auxiliary","$"+hex(cpu.aux))+jump("logic","Inspect input pins"));
     } else if(part===1) {
         html=block("Glimmer cartridge",row("Title",escape(cart.title))+row("System",cart.symbols.task?"Beacon 1.0":"G16")+
@@ -695,6 +742,7 @@ function loop(now) {
                         cpu.gateStep(timed);
                         if(cpu.steps===cpu.start) {
                             frameComplete();
+                            if(!running)break;
                             if(steppingFrame){follow=true;setRun(false);break;}
                         } else if(!cpu.halted&&cpu.steps-cpu.start>=150000) {
                             throw Error("No SHOW or HALT within 150,000 instructions");
@@ -743,5 +791,5 @@ function install(result,title) {
     toast(title+" · "+result.rom.length.toLocaleString("en-US")+" ROM words");
 }
 new Studio(original,install,highlight);
-cpu.frame();frameComplete();setRun(true);requestAnimationFrame(loop);
+cpu.frame();frameComplete();flightButton();setRun(true);requestAnimationFrame(loop);
 })();

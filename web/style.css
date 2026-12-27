@@ -64,6 +64,12 @@ kbd{font:11px var(--mono);border:1px solid #444a55;display:inline-block;padding:
 kbd.held,button.held{background:var(--accent);border-color:var(--accent);color:var(--base)}
 .rate,#tickLabel,.meta,.tiny{font:12px var(--mono);color:var(--pale)}
 #fps{color:var(--green)}
+.screenActions{display:flex;align-items:center;gap:14px;flex-shrink:0;margin-left:8px}
+#flight{color:var(--green);background:#1a2b2c;border-color:#34534d;min-height:28px;font-size:12px;padding:3px 9px}
+#flight svg{height:14px;width:14px;fill:currentColor}
+#flight[hidden]{display:none}
+#flight:hover{background:#263e3d;color:#a4ffdd}
+@media(max-width:590px){#flight{padding:3px 6px;font-size:11px;gap:4px}}
 #touch{display:none}
 .panelHead{height:50px;gap:10px;border-bottom:1px solid var(--line);padding:0 18px;flex-shrink:0}
 .panelHead h2,.label,dialog h3{margin:0;font-weight:600;font-size:14px;letter-spacing:.05px}

@@ -1,9 +1,22 @@
 """Bundle our console and debugger as an offline HTML application."""
+import hashlib
 import json
 from genesis.glimmer import compile_file
 from genesis.isa import hex_words
 from .fpga import ROOT,BUILD
 from .build import cartridge
+
+
+def flight():
+    """Only offer the recorded buttons with the unmodified game they came from."""
+    digest, *lines = (ROOT / "examples/flight.keys").read_text(encoding="ascii").split()
+    words = json.loads((BUILD / "game.json").read_text(encoding="utf-8"))["rom"]
+    if digest != hashlib.sha256(b"".join(n.to_bytes(2, "little") for n in words)).hexdigest():
+        return ""
+    masks = "".join(lines)
+    if not masks.startswith("0") or len(masks)>65535 or any(k not in "0123456789abcdef" for k in masks):
+        raise ValueError("Invalid demo in examples/flight.keys")
+    return masks
 
 
 def bundle(directory=None):
@@ -20,6 +33,7 @@ def bundle(directory=None):
     js="\n".join("window."+name+"="+(BUILD/file).read_text(encoding="utf-8")+";"
                  for name,file in [("CARTRIDGE","game.json"),("FABRIC","fabric.json")])
     js+="\nwindow.FORGE="+json.dumps(toolchain,separators=(",",":"))+";"
+    js+="\nwindow.FLIGHT="+json.dumps(flight())+";"
     (BUILD/"cartridge.js").write_text(js,encoding="utf-8")
     for name in ("style.css","panels.css","studio.css"):
         tag=f'<link rel="stylesheet" href="{name}">'
