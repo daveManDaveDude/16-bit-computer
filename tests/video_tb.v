@@ -14,7 +14,7 @@ module video_tb;
     raster timing(clk,reset,x,y,de,hs,vs,tick);
     display monitor(clk,writing,addr,packet,requested,list[0][7:0],list[0][9:8],
         clk,reset,x,y,de,hs,vs,tick,page,overrun,rgb,active,ho,vo,picture,refresh);
-    integer i, count=0, xp=0, yp=0, errors=0;
+    integer i, count=0, xp=0, yp=0, errors=0, cx=0, cy=720;
     wire [15:0] c = {rgb[23:19],rgb[15:10],rgb[7:3]};
     initial begin
         $readmemh("build/frame.hex",list);
@@ -29,6 +29,11 @@ module video_tb;
         repeat(3) @(negedge clk);
         reset=0;
         repeat(1250000) begin
+            if (x !== cx || y !== cy || de !== (cx < 1280 && cy < 720) ||
+                hs !== (cx >= 1390 && cx < 1430) || vs !== (cy >= 725 && cy < 730) ||
+                tick !== (cx == 0 && cy == 720)) $fatal(1,"Raster error at %d,%d",cx,cy);
+            cx=cx+1;
+            if (cx==1650) begin cx=0; cy=(cy+1)%750; end
             @(negedge clk);
             if(active) begin
                 if (!page || overrun) $fatal(1,"page missed or scanline overrun");

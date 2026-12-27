@@ -74,3 +74,41 @@ without registering a proprietary tool licence.
   matched the emulator on every recorded instruction count, display-list
   checksum and pixel checksum. The first took 16,285 instructions and emitted
   129 objects. The first 720p frame checksum was 48118 (decimal).
+
+### Board acceptance and a recorded flight
+
+* The owner saw a stable game picture on HDMI 2 and confirmed both buttons.
+  The slight flicker reported for the earlier bars was absent in the game.
+  Leave flash untouched. Keep the game in SRAM and supply a reload command.
+* I wrote an input-only autopilot that reads the same Glimmer variables as the
+  debugger. It cleared two normal waves and the first carrier, reaching wave
+  four with 4,350 points, eight Novas and a best chain of five. Worst observed
+  frame was 29,647 instructions against a 150,000 instruction budget.
+* Sent those same inputs to the physical board over ER1, one swap at a time.
+  The hardware latches controls at SHOW so the host has to send the following
+  frame's keys. All 3,180 CPU snapshots and command hashes agreed, covering
+  61,368,629 retired instructions in 53.1 seconds. Also checked 203 RAM reads
+  and 3,180 rolling scan hashes. These 16-bit checksums can collide, so I kept
+  independent exact pixel comparisons in simulation.
+* An independent link decoder initially demanded the smallest possible total
+  absolute running disparity. A counterexample gave 4 versus 2. TMDS actually
+  balances the payload against prior disparity, with a special rule for a
+  neutral payload or history. Fixed the test. All 65,536 ordered byte pairs
+  and the four blank codes passed, as did UART loopback and invalid framing.
+
+### Workbench and gate expansion
+
+* A single offline HTML file embeds the compiled ROM, textures, netlists,
+  original source, symbols and source map. Confirmed launch, movement, shots,
+  pause, source, RAM, single-instruction and NAND frame steps in the browser.
+  Fixed a breakpoint blind spot at the first instruction after SHOW.
+* Model storage with two non-overlapping cross-coupled NAND latches. Python
+  evaluates all rows of a memory plane as bits of one wide integer. Rendering
+  uses a similar trick with one lane per logical sample. Netlists for sprite
+  addressing, alpha, raster and palette now agree with the reference renderer
+  and RTL, including offscreen wrap, flips, doubling and the two sky controls.
+* A pixel picker follows a visible texel through its palette and TMDS encoding.
+  Looking up the previous byte alone was insufficient to reproduce the encoder.
+  Replaying from the start of the active line gives the correct disparity.
+  Each RAM word remembers its previous contents for latch replay. The event
+  timeline has a unit transport delay per NAND, without analogue timing claims.

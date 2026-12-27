@@ -3,8 +3,9 @@ import unittest
 
 from genesis.isa import SYS, assemble, disassemble, hex_words
 from genesis.machine import Machine
+from genesis.glimmer import compile_file
 from genesis.nand import GateMachine, propagate, processor
-from tools.fpga import BUILD, run
+from tools.fpga import BUILD, ROOT, run
 
 
 def directed():
@@ -113,6 +114,15 @@ def lockstep(image, count=10000, *, gates=True, inputs=None, until_frame=None):
 
 
 class CoreTests(unittest.TestCase):
+    def test_boot_and_launch(self):
+        program = compile_file(ROOT / "software" / "boot.gl")
+        m = lockstep(program.image, count=150000, until_frame=3,
+                     inputs=lambda cpu: (0,4,6)[cpu.ticks])
+        self.assertEqual(m.ticks,3)
+        self.assertEqual(m.ram[program.symbols["task"][0]],1)
+        self.assertGreater(len(m.front),100)
+        self.assertLess(len(m.front),510)
+
     def test_three_machines(self):
         for text in directed():
             img = assemble(text)

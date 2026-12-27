@@ -6,6 +6,7 @@ be simulated, rendered interactively or emitted as a flat Verilog proof target.
 """
 from collections import defaultdict
 from functools import lru_cache
+from .cells import CellBank, clock, ripple_increment
 
 
 class Fabric:
@@ -15,6 +16,7 @@ class Fabric:
         self.gates = []
         self.common = {}
         self.start = 2
+        self.cut = 0
         self.regions = {}
 
     def port(self, name, width):
@@ -198,6 +200,8 @@ def propagate(net, before, after):
     events = []
     changes = {i: after[i] for i in range(2, net.start) if state[i] != after[i]}
     while changes:
+        if len(events) > len(net.gates) + 1:
+            raise ValueError("Circuit does not settle. Check feedback and clock phases.")
         pending = set()
         for i, val in changes.items():
             state[i] = val
@@ -222,8 +226,8 @@ class GateMachine:
         self.net = processor()
         self.wires = bytearray(self.net.start + len(self.net.gates))
         self.wires[1] = 1
-        self.rom = image.padded()
-        self.ram, self.stack, self.returns = [0]*4096, [0]*32, [0]*32
+        self.rom = CellBank(14, rom=image.padded())
+        self.ram, self.stack, self.returns = CellBank(12), CellBank(5), CellBank(5,14)
         self.pc = self.a = self.x = self.sp = self.rp = 0
         self.ticks = self.keys = self.input = self.sound = self.output = 0
         self.back, self.front, self.audio, self.stream = [], [], [], []
@@ -265,19 +269,19 @@ class GateMachine:
         if self.get("call"):
             self.returns[self.rp] = self.get("seq")
         if self.get("put") and len(self.back) < 510:
-            self.back.append(self.a)
+            self.back.append(clock(0, self.a))
         if self.get("show"):
             self.front, self.back = self.back, []
-            self.ticks = (self.ticks + 1) & 65535
+            self.ticks = clock(self.ticks, ripple_increment(self.ticks))
         if self.get("sfx"):
-            self.sound = self.a
-            self.audio.append(self.a)
+            self.sound = clock(self.sound, self.a)
+            self.audio.append(self.sound)
         if self.get("out"):
-            self.output = self.a
-            self.stream.append(self.a)
-        self.halted = bool(self.get("halt"))
-        for port in ("pc", "a", "x", "sp", "rp"):
-            setattr(self, port, self.get("next_" + port))
+            self.output = clock(self.output, self.a)
+            self.stream.append(self.output)
+        self.halted = bool(clock(self.halted, self.get("halt"), 1))
+        for port, mask in (("pc",16383), ("a",65535), ("x",65535), ("sp",31), ("rp",31)):
+            setattr(self, port, clock(getattr(self, port), self.get("next_" + port), mask))
         self.steps += 1
 
     def state(self):

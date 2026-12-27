@@ -7,6 +7,7 @@ from genesis.glimmer import compile_file
 from genesis.isa import disassemble, hex_words
 from genesis.machine import Machine
 from genesis.nand import processor
+from genesis.parts import circuits
 from genesis.video import render, png
 from .fpga import BUILD, ROOT
 
@@ -34,7 +35,9 @@ def cartridge(source=None):
                     sources={f.name:f.read_text(encoding="utf-8").splitlines()
                              for f in sorted(source.parent.glob("*.gl"))})
     (BUILD / "game.json").write_text(json.dumps(manifest,separators=(",",":")), encoding="utf-8")
-    (BUILD / "fabric.json").write_text(json.dumps(processor().export(), separators=(",",":")))
+    graph = processor().export()
+    graph["parts"] = {k:v.export() for k,v in circuits().items()}
+    (BUILD / "fabric.json").write_text(json.dumps(graph, separators=(",",":")))
     print(f"G16: {len(image.words)} ROM words ({size} physical), {program.used}/4096 static RAM words")
     return program
 

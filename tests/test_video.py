@@ -1,7 +1,7 @@
 import unittest
 from genesis.art import assets
 from genesis.isa import hex_words
-from genesis.glimmer import compile_file
+from genesis import gatevideo
 from genesis.machine import Machine
 from genesis.video import render
 from tools.build import cartridge
@@ -21,6 +21,10 @@ def video_test(words, mode=0):
     assert len(slots) <= 256
     (BUILD/"frame.hex").write_text("".join(f"{v:08x}\n" for v in slots+[0]*(256-len(slots))))
     pixels = render(assets(), words, mode)
+    gate_pixels = gatevideo.render(assets(), words, mode)
+    for i,(a,b) in enumerate(zip(pixels,gate_pixels,strict=True)):
+        if a != b:
+            raise AssertionError(f"NAND mismatch at ({i%320},{i//320}): {a:04x} vs {b:04x}")
     (BUILD/"pixels.hex").write_text(hex_words(pixels))
     run(["iverilog","-g2012","-s","video_tb","-o","build/video.vvp",
          "rtl/video.v","rtl/display.v","tests/video_tb.v"],"video-compile.log")

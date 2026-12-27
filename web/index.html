@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Genesis 16 · Sundiver</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="panels.css">
+</head>
+<body>
+<header id="header">
+  <div class="brand" aria-label="Genesis 16">
+    <svg viewBox="0 0 36 34" aria-hidden="true"><path fill="currentColor" d="M10 1h23l-4 6H13L7 16l6 10h11l3-5H16l-4-6h24L27 32H9L0 16Z"/><path fill="currentColor" opacity=".52" d="M16 9h12l-2 3H14Z"/></svg>
+    <b>Genesis</b><span>16</span>
+  </div>
+  <nav id="tabs" aria-label="Workbench">
+    <button data-tab="machine" class="chosen" data-icon="monitor">Machine</button>
+    <button data-tab="logic" data-icon="logic">Logic</button>
+    <button data-tab="code" data-icon="code">Source</button>
+    <button data-tab="memory" data-icon="grid">Memory</button>
+  </nav>
+  <div class="headEnd"><span class="led" id="led"></span><span id="status">Running</span>
+    <button id="help" class="square" data-icon="help" title="Keys and help (?)" aria-label="Keys and help"></button></div>
+</header>
+<main>
+  <div class="bar">
+    <div class="transport">
+      <button id="power" title="Pause simulation (F5)"><span>Pause</span></button>
+      <button id="step" data-icon="step" title="Pause and execute one instruction (F10)">Step</button>
+      <button id="frame" data-icon="frame" title="Advance to the next display list (F8)">Frame</button>
+      <button id="reset" class="square" data-icon="reset" aria-label="Restart computer" title="Restart computer"></button>
+    </div>
+    <div class="flex"></div>
+    <div class="selectors">
+      <label class="selectWrap" title="Execution engine"><select id="engine" aria-label="Execution engine">
+        <option value="fast">Instruction engine</option><option value="gate">NAND engine</option>
+      </select></label>
+      <label class="selectWrap" title="Clock rate"><select id="speed" aria-label="Clock rate">
+        <option value=".1">0.1×</option><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
+      </select></label>
+      <button class="square" id="mute" title="Enable effects (M)" aria-label="Toggle sound"></button>
+      <button class="square" id="full" data-icon="full" title="Full screen (F)" aria-label="Full screen"></button>
+    </div>
+  </div>
+  <section id="machine" class="view visible">
+    <div class="playPane">
+      <div id="bezel">
+        <canvas id="screen" width="320" height="180" tabindex="0" aria-label="Sundiver running on Genesis. Space to launch."></canvas>
+        <button id="exitfull" data-icon="unfull" aria-label="Exit full screen"></button>
+        <div id="touch"><button data-key="1" aria-label="Fly left">◀</button><button data-key="2" aria-label="Fly right">▶</button><div class="flex"></div><button data-key="8">Flux</button><button data-key="4">Fire</button></div>
+      </div>
+      <div class="under">
+        <div class="keys"><span><kbd data-mask="1">←</kbd><kbd data-mask="2">→</kbd> Move</span>
+        <span><kbd data-mask="4">Space</kbd> Fire</span>
+        <span><kbd data-mask="8">X</kbd> Flux</span>
+        <span><kbd data-mask="16">P</kbd> Pause</span>
+        <span><kbd data-mask="32">Esc</kbd> Desk</span></div>
+        <div class="rate"><span id="fps">60</span> fps</div>
+      </div>
+    </div>
+    <aside class="panel inspect">
+      <div class="panelHead"><div class="led small"></div><h2 id="partName">Processor</h2><span class="flex"></span><button id="drill" data-icon="expand" class="square" title="Open detail" aria-label="Open detail"></button></div>
+      <div id="readout"></div>
+    </aside>
+    <div id="bus" class="panel">
+      <div class="panelHead"><h2>System bus</h2><div class="flex"></div><span id="tickLabel"></span></div>
+      <div id="map"></div>
+    </div>
+  </section>
+  <section id="logic" class="view">
+    <div class="panel scope">
+      <div class="panelHead">
+        <h2 id="scopeTitle">Gate view</h2>
+        <span class="flex"></span>
+        <button id="prevNode" class="square" data-icon="back" title="Back one signal" aria-label="Previous signal"></button>
+        <button id="fit" class="square" data-icon="full" title="Fit circuit" aria-label="Fit circuit"></button>
+        <button id="minus" class="square" data-icon="minus" title="Zoom out" aria-label="Zoom out"></button>
+        <button id="plus" class="square" data-icon="plus" title="Zoom in" aria-label="Zoom in"></button>
+      </div>
+      <div class="diagram" id="diagram"><canvas id="schematic" aria-label="Logic gate diagram. Click a gate to inspect its inputs."></canvas>
+        <div class="scaleLabel" id="zoomLabel">100%</div>
+        <div id="logicHint">Drag to pan · Scroll to zoom · Click a gate to follow its inputs</div>
+      </div>
+      <div class="timeline"><button id="pulse" data-icon="play" title="Replay the propagation delay">Replay</button>
+        <input id="delay" type="range" min="0" max="1" value="1" aria-label="Propagation delay"><output id="delayTxt">Settled</output></div>
+    </div>
+    <aside class="panel scopeInfo">
+      <div class="panelHead"><h2>Signal inspector</h2></div>
+      <div class="pad">
+        <label>Component<select id="component"></select></label>
+        <div id="coordinates" hidden>
+          <label>H<input id="horizontal" type="number" min="0" max="1649" value="640" aria-label="Horizontal clock"></label>
+          <label>V<input id="vertical" type="number" min="0" max="749" value="400" aria-label="Scan line"></label>
+          <label id="channel">Lane<select id="lane"><option value="0">Red</option><option value="1">Green</option><option value="2">Blue</option></select></label>
+        </div>
+        <label id="ramPin" hidden>RAM address (decimal)<input id="cellAddress" type="number" min="0" max="4095" value="0"></label>
+        <label>Signal<select id="signal"></select></label>
+        <div id="bits"></div>
+        <div id="gateInfo"></div>
+        <div class="search"><label>Wire number<input id="wire" inputmode="numeric" type="number" min="0"></label><button id="follow">Go</button></div>
+        <div id="probeNote"></div>
+      </div>
+    </aside>
+  </section>
+  <section id="code" class="view">
+    <div class="panel source"><div class="panelHead"><h2>Glimmer</h2><select id="file" aria-label="Source file"></select><span class="flex"></span><button id="followPC">Follow PC</button></div>
+      <div class="listing" id="sourceLines"></div></div>
+    <div class="panel assembly"><div class="panelHead"><h2>Disassembly</h2><span class="flex"></span><button id="clearBreak">Clear breaks</button></div>
+      <div class="listing" id="assemblyLines"></div></div>
+    <div id="codeFoot">Click a line number or instruction address to toggle a breakpoint. F10 steps once. F5 resumes.</div>
+  </section>
+  <section class="view" id="memory">
+    <div class="panel hex"><div class="panelHead"><select id="memoryType" aria-label="Memory bank"><option value="ram">Work RAM</option><option value="rom">Program ROM</option><option value="stack">Operand stack</option><option value="returns">Return stack</option><option value="front">Display list</option><option value="back">Back page</option><option value="tiles">Sprite ROM</option><option value="sky">Sky ROM</option></select>
+        <span class="flex"></span><label>Address <input id="address" maxlength="4" value="0000" spellcheck="false" aria-label="Word address in hex"></label><button id="memGo">Go</button></div>
+        <div id="words"></div>
+        <div class="pages"><button id="pageL">← Previous</button><span id="pageInfo"></span><button id="pageR">Next →</button></div>
+    </div>
+    <aside class="panel memInspect"><div class="panelHead"><h2>Word inspector</h2></div>
+      <div class="pad"><div id="wordInfo"></div><button class="jump" id="traceWord">Trace stored bits ↗</button><label>Glimmer symbol<select id="variables"></select></label><div id="watch"></div></div>
+    </aside>
+  </section>
+</main>
+<dialog id="instructions">
+  <div class="panelHead"><h2>Genesis 16</h2><span class="flex"></span><button class="square" id="close" data-icon="cross" aria-label="Close"></button></div>
+  <div class="guide">
+  <h3>Sundiver</h3>
+  <p>Launch with Space. Hold it to fire. Move with A and D or the arrow keys. Catch a diamond or defeat enemies to fill Flux. Press X for three seconds of protection and a spread shot. Every third wave brings a carrier.</p>
+  <p>P pauses the game. Esc opens Beacon OS. Use left and right to choose an app, then Space to open it. On the board, either button starts auto-fire. Tap both for Flux, hold both to pause.</p>
+  <h3>Inspect the computer</h3>
+  <p>Pick a component on the system bus. Logic lets you follow any CPU signal to its inputs. Replay shows one unit of delay per NAND. The instruction engine probes adjacent instructions at a rotating point in each frame. The slower NAND engine evaluates every gate on every instruction.</p>
+  <p>Pause the simulator with F5, step with F10, or advance a frame with F8. F opens full screen. M toggles sound effects. The console keeps running while you inspect it.</p>
+  </div>
+</dialog>
+<div id="toast" role="status"></div>
+<script src="../build/cartridge.js"></script>
+<script src="machine.js"></script>
+<script src="probes.js"></script>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
