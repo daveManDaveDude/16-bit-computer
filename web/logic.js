@@ -105,6 +105,7 @@ class LogicView {
         this.net=this.hw.net;
         this.input("wire").max=this.hw.size-1;
         this.input("coordinates").hidden=!["beam","object","mixer","link"].includes(block);
+        this.input("putOrigin").hidden=this.input("coordinates").hidden;
         this.input("audioScope").hidden=block!=="voice"&&block!=="island";
         this.input("charPin").hidden=block!=="island";
         this.input("horizontal").value=this.probes.h;
@@ -209,8 +210,11 @@ class LogicView {
             this.last=this.cpu.captureId;
             let trace;
             if(this.hw===this.cpu.fabric) {
-                trace=this.hw.instructionTrace(this.cpu.previous.slice(),this.cpu.sample);
+                const run=this.cpu.timedTrace;
+                trace=run?{...run,before:run.before.slice()}:
+                    this.hw.instructionTrace(this.cpu.previous.slice(),this.cpu.sample);
                 this.note="PC $"+G16.hex(this.hw.read("pc",this.cpu.sample));
+                if(run)this.note+=" · Timed "+(run.events.length-run.phases.length)+" τ";
             } else {
                 trace=this.probes.sample(this.part);
                 this.note=trace.note;

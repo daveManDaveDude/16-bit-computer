@@ -50,24 +50,28 @@ def vectors(name, limit):
     return len(trace), cpu.steps
 
 
-def replay(name, count, steps):
+def replay(name, count, steps, timed=0):
     start = time.monotonic()
     env = environment()
     def check(command):
         subprocess.run(command, env=env, cwd=ROOT, check=True)
-    # The DUTs have no shared state. Both read only the fixed reference file.
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        jobs = [pool.submit(check, args) for args in (
-            ["node", "tests/endurance.js", name, str(count), str(steps)],
-            ["vvp", "build/endurance.vvp", f"+FILE=build/{name}.frames",
-             f"+FRAMES={count}", f"+STEPS={steps}"])]
+    # The normal simulations run continuously from reset. Additional delay
+    # workers may each start at a verified frame boundary to shorten long runs.
+    browser=["node", "tests/endurance.js", name, str(count), str(steps)]
+    commands=[browser, ["vvp", "build/endurance.vvp", f"+FILE=build/{name}.frames",
+                         f"+FRAMES={count}", f"+STEPS={steps}"]]
+    workers=min(count,timed)
+    for i in range(workers):
+        commands.append(browser+[str(count*i//workers),str(count*(i+1)//workers)])
+    with ThreadPoolExecutor(max_workers=len(commands)) as pool:
+        jobs = [pool.submit(check, args) for args in commands]
         for job in jobs:
             job.result()
     print(f"PASS {name}: {count*4096:,} RAM words, {count*64:,} stack slots, "
-          f"full display and sound streams ({time.monotonic()-start:.1f} s)", flush=True)
+          f"{count*57600:,} NAND pixels, full display and sound streams ({time.monotonic()-start:.1f} s)", flush=True)
 
 
-def main(limit=None):
+def main(limit=None,timed=0):
     if not all((BUILD / path).is_file() for path in (
             "program.hex","game.json","fabric.json","config.vh","desktop.json","flight.json")):
         raise SystemExit("Generate the recordings with python -m tools.verify first.")
@@ -76,7 +80,7 @@ def main(limit=None):
     total = frames = 0
     for name in ("desktop", "flight"):
         count, steps = vectors(name, limit)
-        replay(name, count, steps)
+        replay(name, count, steps,timed)
         total += steps
         frames += count
     print(f"PASS {frames:,} display frames and {total:,} retirements", flush=True)
@@ -85,4 +89,6 @@ def main(limit=None):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--limit", type=int, help="run only the first N frames of each recording")
-    main(ap.parse_args().limit)
+    ap.add_argument("--timed",nargs="?",const=1,default=0,type=int,help="also check event-driven NANDs, optionally split across N processes")
+    args=ap.parse_args()
+    main(args.limit,args.timed)

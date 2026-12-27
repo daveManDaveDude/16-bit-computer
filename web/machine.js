@@ -25,6 +25,8 @@ class Fabric {
         this.size=this.start+net.gates.length;
         this.values=new Uint8Array(this.size);
         this.values[1]=1;
+        this.marked=new Uint32Array(this.size);
+        this.time=0;
         this.parents=new Uint16Array(net.gates.flat());
         this.loads=Array.from({length:this.size},()=>[]);
         this.names=new Map();
@@ -74,18 +76,21 @@ class Fabric {
     // Unit propagation delay with simultaneous event application. Keep
     // reconverging pulses visible even when the final output hasn't changed.
     events(before, after) {
-        const result=[], state=before.slice();
-        let changes=[];
-        for(let i=2;i<this.start;i++) if (state[i]!==after[i]) changes.push(i);
-        const marked=new Uint16Array(this.size);
+        const changes=[];
+        for(let i=2;i<this.start;i++) if (before[i]!==after[i]) changes.push(i);
+        return this.propagate(before.slice(),changes);
+    }
+    propagate(state,changes) {
+        const result=[],marked=this.marked;
         while(changes.length) {
             if(result.length>this.size+1)throw Error("Unstable feedback");
             result.push(changes);
+            if(++this.time>0xffffffff){marked.fill(0);this.time=1;}
             const next=[];
             for(const w of changes) state[w]^=1;
             for(const w of changes) for(const g of this.loads[w]) {
-                if(marked[g]===result.length) continue;
-                marked[g]=result.length;
+                if(marked[g]===this.time) continue;
+                marked[g]=this.time;
                 const j=(g-this.start)*2;
                 if(state[g] !== (1 ^ (state[this.parents[j]] & state[this.parents[j+1]]))) next.push(g);
             }
@@ -97,17 +102,17 @@ class Fabric {
     // responses cannot race ahead of the instruction that requested them.
     trace(before, stages) {
         const events=[], phases=[], current=before.slice();
-        for(const [label,inputs] of stages) {
-            const target=current.slice();
-            for(const [name,word] of Object.entries(inputs))
-                this.net.inputs[name].forEach((w,i)=>target[w]=word>>>i&1);
-            const steps=this.events(current,target);
+        for(const [label,drive] of stages) {
+            const inputs=typeof drive==="function"?drive(current):drive;
+            const changes=[];
+            for(const [name,word] of Object.entries(inputs)) {
+                const pins=this.net.inputs[name];
+                for(let i=0;i<pins.length;i++)if(current[pins[i]]!==((word>>>i)&1))changes.push(pins[i]);
+            }
+            const steps=this.propagate(current,changes);
             if(!steps.length)continue;
             phases.push({label,at:events.length+1});
-            for(const changed of steps) {
-                events.push(changed);
-                for(const w of changed)current[w]^=1;
-            }
+            for(const changed of steps)events.push(changed);
         }
         return {before,events,phases,current};
     }
@@ -118,6 +123,37 @@ class Fabric {
             ["Fetch",pins(["ir"])],
             ["Operands",pins(["ram","rom","left","link"])]
         ]);
+    }
+    timedInstruction(before,cpu) {
+        const {pc,a,x,sp,rp,ticks,keys,aux}=cpu;
+        // Each response depends on the preceding stage's settled pins.
+        // No precomputed CPU result or final wire vector is available.
+        return this.trace(before,[
+            ["Registers",{pc,a,x,sp,rp,ticks,keys,aux}],
+            ["Fetch",v=>({ir:cpu.rom[this.read("pc",v)]})],
+            ["Operands",v=>({
+                ram:cpu.ram[this.read("address",v)],
+                rom:cpu.rom[this.read("code_address",v)],
+                left:cpu.stack[this.read("stack_index",v)],
+                link:cpu.returns[this.read("return_index",v)]
+            })]
+        ]);
+    }
+    storage(old,data,enabled=true) {
+        // Each invocation starts from a stable stored word. During the
+        // write itself the cross-coupled NANDs advance by events only.
+        this.set("load",0);this.set("transfer",0);this.set("enable",0);this.set("data",old);
+        for(const k of ["master","q"]) {
+            this.net.names[k].forEach((pin,i)=>this.values[pin]=(old>>>i)&1);
+            this.net.names[k+"_bar"].forEach((pin,i)=>this.values[pin]=1^((old>>>i)&1));
+        }
+        this.settle(0,this.net.gates.length);
+        const trace=this.trace(this.values.slice(),[
+            ["Data",{data,enable:+enabled}],["Load",{load:1}],["Hold",{load:0}],
+            ["Transfer",{transfer:1}],["Close",{transfer:0}]
+        ]);
+        this.values.set(trace.current);
+        return trace;
     }
     // Look for pulses within a single settling interval. Two legitimate
     // changes in successive clock phases are not a combinational hazard.
@@ -163,11 +199,16 @@ class Computer {
         this.stackWritten=new Uint8Array(32);
         this.returnsWritten=new Uint8Array(32);
         this.fabric=new Fabric(net);
+        this.timedWord=(old,data)=>{
+            const cell=this.cell??=new Fabric(net.parts.cells);
+            cell.storage(old,data);
+            return cell.read("q");
+        };
         this.stats=new Uint32Array(16);
         this.onSound=null;
         this.reset();
     }
-    reset() {
+    reset(timed=false) {
         this.a=this.x=this.pc=this.sp=this.rp=this.ticks=this.keys=this.aux=0;
         this.steps=this.lastSteps=this.output=this.sound=this.lastWrite=this.mode=0;
         this.halted=false;
@@ -178,11 +219,22 @@ class Computer {
         this.priorReturns.fill(0);this.returnsWritten.fill(0);
         this.tailStep=-2;
         this.start=0;
-        this.sample=this.fabric.evaluate(this).slice();
-        this.previous=this.sample.slice();
+        this.timedTrace=null;
+        if(timed) {
+            // Establish the quiescent circuit before reset is released.
+            this.fabric.values.fill(0);
+            this.fabric.values[1]=1;
+            this.previous=this.fabric.drive({});
+            this.timedTrace=this.fabric.timedInstruction(this.previous,this);
+            this.fabric.values.set(this.timedTrace.current);
+            this.sample=this.fabric.values.slice();
+        } else {
+            this.sample=this.fabric.evaluate(this).slice();
+            this.previous=this.sample.slice();
+        }
         this.captureId=(this.captureId||0)+1;
     }
-    capture(pausing=false) {
+    capture(pausing=false,timed=false) {
         // Reuse two buffers. Live gate execution can sample over 100,000
         // instructions per second, each with thousands of individual wires.
         const buffer=this.previous;
@@ -190,7 +242,14 @@ class Computer {
         if(pausing && this.tailStep===this.steps-1 && this.tail)
             this.previous.set(this.tail);
         this.fabric.values=buffer;
-        this.sample=this.fabric.evaluate(this);
+        if(timed) {
+            this.timedTrace=this.fabric.timedInstruction(this.previous,this);
+            buffer.set(this.timedTrace.current);
+            this.sample=buffer;
+        } else {
+            this.timedTrace=null;
+            this.sample=this.fabric.evaluate(this);
+        }
         this.captureId++;
     }
     saveTail(source=this) {
@@ -208,10 +267,11 @@ class Computer {
         hw.values=old;
         this.tailStep=source.steps;
     }
-    show() {
+    show(clock=null) {
         this.front=this.back; this.back=[];
         this.mode=this.output&3;
-        this.ticks=(this.ticks+1)&65535;
+        const tick=(this.ticks+1)&65535;
+        this.ticks=clock?clock(this.ticks,tick):tick;
         this.lastSteps=this.steps-this.start;
         this.start=this.steps;
     }
@@ -225,32 +285,33 @@ class Computer {
         this.sound=value;
         if(this.onSound) this.onSound(value);
     }
-    gateStep() {
+    gateStep(timed=false) {
         if(this.halted) return;
-        this.capture();
+        this.capture(false,timed);
         const net=this.fabric;
+        const clock=timed?this.timedWord:clockWord;
         this.steps++;
         this.stats[this.rom[this.pc]>>>12]++;
         if(net.read("push")) {
             this.priorStack[this.sp]=this.stack[this.sp];this.stackWritten[this.sp]=1;
-            this.stack[this.sp]=clockWord(this.stack[this.sp],this.a);
+            this.stack[this.sp]=clock(this.stack[this.sp],this.a);
         }
         if(net.read("call")) {
             this.priorReturns[this.rp]=this.returns[this.rp];this.returnsWritten[this.rp]=1;
-            this.returns[this.rp]=clockWord(this.returns[this.rp],net.read("seq"));
+            this.returns[this.rp]=clock(this.returns[this.rp],net.read("seq"));
         }
         if(net.read("store")) {
             const addr=net.read("address");
-            this.write(addr,clockWord(this.ram[addr],this.a));
+            this.write(addr,clock(this.ram[addr],this.a));
         }
-        if(net.read("show")) this.show();
-        if(net.read("sfx")) this.sendAudio(this.a);
-        if(net.read("put")&&this.back.length<510) this.back.push(this.a);
-        if(net.read("out")) this.output=this.a;
-        if(net.read("halt")) this.halted=true;
-        this.a=clockWord(this.a,net.read("next_a")); this.x=clockWord(this.x,net.read("next_x"));
-        this.pc=clockWord(this.pc,net.read("next_pc"));
-        this.sp=clockWord(this.sp,net.read("next_sp")); this.rp=clockWord(this.rp,net.read("next_rp"));
+        if(net.read("show")) this.show(clock);
+        if(net.read("sfx")) this.sendAudio(clock(this.sound,this.a));
+        if(net.read("put")&&this.back.length<510) this.back.push(clock(0,this.a));
+        if(net.read("out")) this.output=clock(this.output,this.a);
+        if(net.read("halt")) this.halted=!!clock(0,1);
+        this.a=clock(this.a,net.read("next_a")); this.x=clock(this.x,net.read("next_x"));
+        this.pc=clock(this.pc,net.read("next_pc"));
+        this.sp=clock(this.sp,net.read("next_sp")); this.rp=clock(this.rp,net.read("next_rp"));
     }
     step() {
         if(this.halted) return;
@@ -370,6 +431,7 @@ class Display {
         });
     }
     render(words,mode) {
+        if(this.renderer)return this.renderer.render(words,mode);
         const p=this.frame, tiles=this.tiles;
         p.set(this.skies[mode&3]);
         this.index.fill(0);this.object.fill(-1);
@@ -407,6 +469,7 @@ class Display {
         return p;
     }
     paint(target,words,mode) {
+        if(this.renderer){this.renderer.render(words,mode,target);return;}
         const p=this.render(words,mode), lut=this.lookup;
         for(let i=0;i<p.length;i++) target[i]=lut[p[i]];
     }

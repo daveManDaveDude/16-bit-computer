@@ -48,7 +48,7 @@ def previews(p):
         machine.frame(keys)
         if frame in (0,1,107):
             name = {0:"title",1:"ready",107:"game"}[frame]
-            png(BUILD/(name+".png"),render(assets(),machine.front,machine.output),zoom=4)
+            png(BUILD/(name+".png"),render(assets(),machine.front,machine.mode),zoom=4)
 
 
 if __name__ == "__main__":

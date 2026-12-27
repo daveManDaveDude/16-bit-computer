@@ -34,11 +34,14 @@ def main():
         if cmd=="run":
             sub.add_argument("--frames",type=int,default=1)
             sub.add_argument("--keys",default="0",help="comma-separated frame masks, last one repeats")
-            sub.add_argument("--gates",action="store_true",help="execute through the NAND circuit")
+            sub.add_argument("--gates",action="store_true",help="use NAND circuits for the CPU and PNG render")
             sub.add_argument("--png",type=Path,help="write last displayed frame as a PNG")
             sub.add_argument("--limit",type=int,default=150000,help="instruction limit per frame")
     args=parser.parse_args()
     try:
+        target=args.png if args.action=="run" else args.output
+        if target and (target.resolve()==args.file.resolve() or target.exists() and target.samefile(args.file)):
+            parser.error("Choose an output distinct from the input")
         if args.action=="compile":
             p=compile_file(args.file)
             text=p.asm if args.assembly else hex_words(p.image.words)
@@ -66,12 +69,14 @@ def main():
                 print("OUT"," ".join(f"{x:04X}" for x in machine.stream))
             if args.png:
                 from .art import assets
-                from .video import png, render
-                png(args.png,render(assets(),machine.front,machine.output),zoom=4)
+                from .video import png
+                if args.gates:
+                    from .gatevideo import render
+                else:
+                    from .video import render
+                png(args.png,render(assets(),machine.front,machine.mode),zoom=4)
             return
         if args.output:
-            if args.output.resolve()==args.file.resolve():
-                parser.error("Choose an output distinct from the input")
             args.output.write_text(text,encoding="utf-8")
         else:
             sys.stdout.write(text)

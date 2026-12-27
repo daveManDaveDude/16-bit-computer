@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .fpga import ROOT, BUILD
 
 FILES = {"/"+name: ROOT/"web"/name for name in (
-    "index.html","style.css","panels.css","studio.css","machine.js","effects.js","drive.js","probes.js",
+    "index.html","style.css","panels.css","studio.css","machine.js","raster.js","rewind.js","effects.js","drive.js","probes.js",
     "timing.js","logic.js","studio.js","app.js")}
 FILES["/"]=FILES["/index.html"]
 FILES["/build/cartridge.js"]=BUILD/"cartridge.js"

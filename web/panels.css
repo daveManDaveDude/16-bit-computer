@@ -147,3 +147,31 @@ dialog::backdrop{background:#05070bb5;backdrop-filter:blur(4px)}
   #bezel{flex-direction:column}
   #bezel:fullscreen #touch,#bezel.theater #touch{position:absolute;bottom:0;left:0}
 }
+
+#historyBar:not([hidden]){display:flex;align-items:center;gap:24px;background:#191e24;border:1px solid #354049;border-radius:8px;padding:6px 12px;margin:-5px 0 14px;font-size:12px;color:#b7c2cf}
+#rewind[aria-expanded=true],#latest{color:var(--green);border-color:#3e665d;background:#1e312e}
+.scrub{display:flex;gap:6px;align-items:center;flex:1;min-width:0}
+.scrub label{min-width:89px;white-space:nowrap}
+.scrub output{font:12px var(--mono);color:var(--green)}
+.scrub input{flex:1;min-width:32px;accent-color:var(--green);cursor:pointer}
+.scrub button{color:var(--green)}
+#pastMessage{color:var(--pale)}
+#putOrigin{margin:-3px 0 8px}
+button.jump[hidden]{display:none}
+@media(min-width:791px){#historyBar:not([hidden])~:is(#logic,#code,#memory){height:calc(100vh - 220px);min-height:470px}}
+@media(max-width:1060px){#pastMessage{display:none}}
+@media(max-width:890px){#rewind span{display:none}}
+@media(max-width:690px){
+ #historyBar:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:4px 8px;margin:0 0 9px}
+ .scrub{grid-column:1;gap:3px}
+ #latest{grid-column:2;grid-row:1/3}
+}
+
+#assemblyLines{overflow-anchor:none;scrollbar-gutter:stable}
+#assemblyLines .line{height:25px}
+.listing .line.caller{background:#1c3a36;border-left-color:var(--green)}
+#codeFoot{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+#codeFoot label{display:flex;gap:12px;align-items:center}
+#callStack{padding:5px 8px;max-width:68vw;color:var(--green);font:12px var(--mono)}
+#callStack:disabled{color:var(--pale)}
+@media(max-width:1010px){#codeFoot>span{display:none}}

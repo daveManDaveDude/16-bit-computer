@@ -16,14 +16,16 @@ def main():
     ap.add_argument("--route",action="store_true",help="synthesize and route both Tang Nano 20K video variants")
     ap.add_argument("--full",action="store_true",help="bootstrap Forge and build the game on Verilog too")
     ap.add_argument("--endurance",action="store_true",help="replay all 3,797 frames with full state checks")
+    ap.add_argument("--timed",nargs="?",const=1,default=0,type=int,help="also verify propagation delays on every instruction, optionally with N processes")
     ap.add_argument("--seed",type=int,default=2)
     args = ap.parse_args()
     check(sys.executable,"-m","tools.web")
     check(sys.executable,"-m","tools.bootstrap")
-    for name in ("simulator","desktop","gameplay","forge"):
+    for name in ("simulator","rewind","desktop","gameplay","forge"):
         check("node",f"tests/{name}.js")
     check(sys.executable,"-m","unittest","discover","-v")
-    check(sys.executable,"-m","tools.endurance",*([] if args.endurance else ["--limit","6"]))
+    check(sys.executable,"-m","tools.endurance",*([] if args.endurance else ["--limit","6"]),
+          *(["--timed",str(args.timed)] if args.timed else []))
     check(sys.executable,"-m","tools.forge_rtl",*(["--full","--cache-all"] if args.full else []))
     check(sys.executable,"-m","tools.prove")
     if args.route:

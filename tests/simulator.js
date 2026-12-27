@@ -2,11 +2,22 @@
 "use strict";
 const assert=require("node:assert/strict");
 require("../web/machine.js");
+require("../web/raster.js");
 require("../web/effects.js");
 require("../web/probes.js");
 const cart=require("../build/game.json"),net=require("../build/fabric.json");
 const isa=new G16.Computer(cart,net),gates=new G16.Computer(cart,net);
 const display=new G16.Display(cart.art),scope=new G16.Probes(isa,display,cart.art);
+const gateVideo=new G16.Display(cart.art);
+gateVideo.renderer=new G16.NandRaster(gateVideo,cart.art,scope.blocks);
+const rgba=new Uint32Array(57600),rgbaGates=new Uint32Array(57600);
+function compareFrame(words,mode) {
+    display.paint(rgba,words,mode);
+    gateVideo.paint(rgbaGates,words,mode);
+    for(const key of ["frame","index","object"])
+        assert.deepEqual(gateVideo[key],display[key],"NAND display "+key);
+    assert.deepEqual(rgbaGates,rgba,"RGB lane expansion");
+}
 function replay(base,events) {
     const current=base.slice();
     for(const set of events) for(const pin of set)current[pin]^=1;
@@ -35,7 +46,40 @@ for(const mask of [0,4,6]){
     assert.equal(isa.previous[1],1);
     assert.deepEqual(net.instructionTrace(isa.previous,isa.sample).current,isa.sample);
     assert.equal(net.read("pc",isa.sample),isa.pc);
+    compareFrame(gates.front,gates.mode);
 }
+// Check wrapped and clipped text, 128-wide spans, empty ink and bit 31.
+const edge=[2<<9|507,0x72fc,96<<9|314,0x68ae,127<<9|302,0xff02,
+            127<<9|463,0xb2fe,65<<9|511,0x4ff1,14<<9|319,0x73b3,15<<9|0,0x8000];
+for(let i=0;i<4;i++)compareFrame(edge,i);
+let rand=17;
+const randomWord=()=>((rand=Math.imul(1664525,rand)+1013904223)>>>16);
+for(let m=0;m<4;m++)compareFrame(Array.from({length:510},randomWord),m);
+compareFrame([],0);
+// Seeding arbitrary old state forces changes at both memory barriers.
+// The timed CPU cannot consult the settled evaluator, even at reset.
+const eventCpu=new G16.Computer(cart,net),steadyCpu=new G16.Computer(cart,net);
+eventCpu.fabric.evaluate=()=>{throw Error("unexpected direct evaluation");};
+eventCpu.reset(true);
+assert.deepEqual(eventCpu.sample,steadyCpu.sample);
+for(const op of [...G16.SYS.map((_,i)=>i),0xfff,0x1ffd,0x2e88,0x3ab3,0x4427,0x5000,
+                 0x6fff,0x70a0,0x7800,0xabcd,0xc001,0xffff]){
+    for(const m of [eventCpu,steadyCpu]){
+        m.halted=false;
+        m.a=op===0x7800?0:randomState(op);m.x=op^0xabcd;
+        m.pc=op===32?16383:op&16383;m.sp=(op*5)&31;m.rp=(op*11)&31;
+        m.keys=op*43&65535;m.aux=op^0x9712;m.ticks=65535;
+        m.rom[m.pc]=op;m.rom[(m.pc+1)&16383]=op^0xdead;
+        m.returns[(m.rp-1)&31]=op&16383;m.stack[(m.sp-1)&31]=op^61301;
+        m.ram[(op+m.x)&4095]=op^0xd6a3;
+    }
+    eventCpu.gateStep(true);steadyCpu.gateStep();
+    assert.deepEqual(eventCpu.sample,steadyCpu.sample,"wire disagreement at "+op);
+    assert.deepEqual(replay(eventCpu.previous,eventCpu.timedTrace.events),eventCpu.sample);
+    for(const k of ["pc","a","x","sp","rp","steps","ticks","halted","stack","returns","ram",
+                    "front","back","sound","output"])assert.deepEqual(eventCpu[k],steadyCpu[k],k+" at "+op);
+}
+function randomState(seed){return Math.imul(seed+1,31583)&65535;}
 // A NAND detects two simultaneous highs while the inverter catches up.
 const hazard=new G16.Fabric({start:3,inputs:{d:[2]},names:{d:[2],q:[4]},regions:{},gates:[[2,2],[2,3]]});
 const short=hazard.trace(hazard.drive({d:0}),[["Data",{d:1}]]);

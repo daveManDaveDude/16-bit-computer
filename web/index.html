@@ -31,12 +31,14 @@
       <button id="power" title="Pause simulation (F5)"><span>Pause</span></button>
       <button id="step" data-icon="step" title="Pause and execute one instruction (F7 or F10)">Step</button>
       <button id="frame" data-icon="frame" title="Advance to the next display list (F8)">Frame</button>
+      <button id="rewind" data-icon="rewind" title="Review the last 600 frames" aria-label="Rewind" aria-controls="historyBar" aria-expanded="false"><span>Rewind</span></button>
       <button id="reset" class="square" data-icon="reset" aria-label="Restart computer" title="Restart computer"></button>
     </div>
     <div class="flex"></div>
     <div class="selectors">
       <label class="selectWrap" title="Execution engine"><select id="engine" aria-label="Execution engine">
         <option value="fast">Instruction engine</option><option value="gate">NAND engine</option>
+        <option value="timed">Timed NAND</option>
       </select></label>
       <label class="selectWrap" title="Clock rate"><select id="speed" aria-label="Clock rate">
         <option value=".1">0.1×</option><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
@@ -44,6 +46,20 @@
       <button class="square" id="mute" title="Enable effects (M)" aria-label="Toggle sound"></button>
       <button class="square" id="full" data-icon="full" title="Full screen (F)" aria-label="Full screen"></button>
     </div>
+  </div>
+  <div id="historyBar" hidden>
+    <div class="scrub">
+      <button id="frameBack" data-icon="back" title="Previous frame" aria-label="Previous frame" class="square"></button>
+      <label for="pastFrame">Frame <output id="pastNumber"></output></label>
+      <input id="pastFrame" type="range" min="0" max="0" aria-label="Recorded frame">
+    </div>
+    <div class="scrub">
+      <button id="stepBack" data-icon="back" title="Previous instruction" aria-label="Previous instruction" class="square"></button>
+      <label for="pastStep">Step <output id="pastOffset"></output></label>
+      <input id="pastStep" type="range" min="0" max="0" aria-label="Instruction in frame">
+    </div>
+    <span id="pastMessage">Run from here or return to latest</span>
+    <button id="latest" title="Restore the most recent position and close history">Latest</button>
   </div>
   <section id="machine" class="view visible">
     <div class="playPane">
@@ -99,6 +115,7 @@
           <label>V<input id="vertical" type="number" min="0" max="749" value="400" aria-label="Scan line"></label>
           <label id="channel">Lane<select id="lane"><option value="0">Red</option><option value="1">Green</option><option value="2">Blue</option></select></label>
         </div>
+        <button class="jump" id="putOrigin" hidden>Find drawing instruction ↗</button>
         <label id="registerPin" hidden>Register<select id="registerName"></select></label>
         <div id="audioScope" hidden>
           <div class="effectTools">
@@ -125,8 +142,11 @@
     <div class="panel source"><div class="panelHead"><h2>Glimmer</h2><select id="file" aria-label="Source file"></select><span class="flex"></span><button id="followPC">Follow PC</button></div>
       <div class="listing" id="sourceLines"></div></div>
     <div class="panel assembly"><div class="panelHead"><h2>Disassembly</h2><span class="flex"></span><button id="clearBreak">Clear breaks</button></div>
-      <div class="listing" id="assemblyLines"></div></div>
-    <div id="codeFoot">Click a line number or instruction address to toggle a breakpoint. F7 or F10 steps once. F5 resumes.</div>
+      <div class="listing" id="assemblyLines" tabindex="0" aria-label="G16 disassembly"></div></div>
+    <div id="codeFoot">
+      <label>Call stack <select id="callStack" aria-label="Call stack"></select></label>
+      <span>Choose a caller to inspect it. Click a line number or address to toggle a breakpoint.</span>
+    </div>
   </section>
   <section class="view" id="memory">
     <div class="panel hex"><div class="panelHead"><select id="memoryType" aria-label="Memory bank">
@@ -142,7 +162,7 @@
         <div class="pages"><button id="pageL">← Previous</button><span id="pageInfo"></span><button id="pageR">Next →</button></div>
     </div>
     <aside class="panel memInspect"><div class="panelHead"><h2>Word inspector</h2></div>
-      <div class="pad"><div id="wordInfo"></div><button class="jump" id="traceWord">Trace stored bits ↗</button><label>Glimmer symbol<select id="variables"></select></label><div id="watch"></div></div>
+      <div class="pad"><div id="wordInfo"></div><button class="jump" id="traceWord">Trace stored bits ↗</button><button class="jump" id="writer" hidden>Find last write ↗</button><label>Glimmer symbol<select id="variables"></select></label><div id="watch"></div></div>
     </aside>
   </section>
   <section class="view" id="studio">
@@ -192,9 +212,10 @@
   <h3>Orbit BASIC</h3>
   <p>In Beacon choose Orbit BASIC. Type RUN and press Enter to run the example. Enter stops it. Arrow keys page the listing. You can edit numbered lines or paste a program after clicking the screen. Esc returns to Beacon.</p>
   <h3>Inspect the computer</h3>
-  <p>Pick a component on the system bus. Logic lets you follow any CPU signal to its inputs. Replay shows one unit of delay per NAND. The instruction engine probes adjacent instructions at a rotating point in each frame. The slower NAND engine evaluates every gate on every instruction.</p>
+  <p>Pick a component on the system bus. Logic lets you follow any CPU signal to its inputs. Replay shows one unit of delay per NAND. The instruction engine probes adjacent instructions each frame. NAND engine evaluates the CPU and display through gates. Timed NAND follows transitions through CPU logic and latches for every instruction. Try F7 in this slower mode.</p>
   <p>Drag the timing graph to freeze the live sample. Follow an input by clicking its name. Find pulse jumps to a wire that changes twice in one phase. Replay shows the changes in slow motion.</p>
   <p>Choose Display and Probe a pixel to trace a sprite through the colour mixer. Select TMDS lane to see the encoded output. Memory → Trace stored bits replays the last write to a RAM word or stack slot.</p>
+  <p>Rewind holds the last 600 frames. Slide to a frame, then an instruction. Find drawing instruction follows a visible object back to its PUT. Find last write does the same for a RAM word. Use Call stack on Source to follow calls back to their Glimmer lines. Latest restores the original position. Run, Step or Frame continues from the selection and drops later history.</p>
   <p>Pause the simulator with F5, step with F7 or F10, or advance a frame with F8. F opens full screen. M toggles sound effects. The console keeps running while you inspect it.</p>
   <h3>Write a cartridge</h3>
   <p>Open Studio to edit the Drift demo or Sundiver. Ctrl + Enter compiles and runs the program. Play original returns to Sundiver. Select the Forge project and Check compiler to rebuild the compiler twice and compare every word.</p>
@@ -204,6 +225,8 @@
 <div id="toast" role="status"></div>
 <script src="../build/cartridge.js"></script>
 <script src="machine.js"></script>
+<script src="raster.js"></script>
+<script src="rewind.js"></script>
 <script src="effects.js"></script>
 <script src="drive.js"></script>
 <script src="probes.js"></script>

@@ -229,7 +229,7 @@ class GateMachine:
         self.rom = CellBank(14, rom=image.padded())
         self.ram, self.stack, self.returns = CellBank(12), CellBank(5), CellBank(5,14)
         self.pc = self.a = self.x = self.sp = self.rp = 0
-        self.ticks = self.keys = self.input = self.sound = self.output = 0
+        self.ticks = self.keys = self.input = self.sound = self.output = self.mode = 0
         self.back, self.front, self.audio, self.stream = [], [], [], []
         self.halted = False
         self.steps = 0
@@ -272,6 +272,7 @@ class GateMachine:
             self.back.append(clock(0, self.a))
         if self.get("show"):
             self.front, self.back = self.back, []
+            self.mode = clock(self.mode, self.output, 3)
             self.ticks = clock(self.ticks, ripple_increment(self.ticks))
         if self.get("sfx"):
             self.sound = clock(self.sound, self.a)

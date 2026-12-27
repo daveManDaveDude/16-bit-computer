@@ -60,19 +60,7 @@ G16.Probes=class Probes {
         return {before,events:hw.events(before,after),note};
     }
     storage(old,d,enabled) {
-        const hw=this.blocks.cells;
-        hw.set("load",0);hw.set("transfer",0);hw.set("enable",0);hw.set("data",old);
-        for(const k of ["master","q"]) {
-            hw.net.names[k].forEach((pin,i)=>hw.values[pin]=(old>>>i)&1);
-            hw.net.names[k+"_bar"].forEach((pin,i)=>hw.values[pin]=1^((old>>>i)&1));
-        }
-        hw.settle(0,hw.net.gates.length);
-        const trace=hw.trace(hw.values.slice(),[
-            ["Data",{data:d,enable:+enabled}],["Load",{load:1}],["Hold",{load:0}],
-            ["Transfer",{transfer:1}],["Close",{transfer:0}]
-        ]);
-        hw.values.set(trace.current);
-        return trace;
+        return this.blocks.cells.storage(old,d,enabled);
     }
     // Find the uppermost object under the cursor. If sky is visible, inspect
     // the selected display-list entry or slot zero to show the failed bounds test.

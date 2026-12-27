@@ -136,6 +136,45 @@ dirty sectors before the adapter reports completion. Sector checks are
 16-bit transfer diagnostics. Generated ROMs are compared word for word.
 See [workshop.v](../rtl/workshop.v) and [the protocol](forge.md).
 
+## Gate simulation and rewind
+
+The [CPU netlist](../genesis/nand.py) has 5,175 two-input NAND gates.
+With the instruction engine the browser executes opcodes and samples
+the circuit for inspection. With the NAND engine the settled outputs drive
+each retirement, using packed latches. **Timed NAND** starts each
+instruction from the preceding settled state. The event queue toggles
+every changing wire at the same instant, then evaluates each affected
+fan-out gate once for the next instant. Each NAND adds one ideal delay.
+Short pulses survive on reconverging paths.
+
+There are three input phases. First the register and external pins
+settle, then the fetched instruction, then the RAM, program and two stack
+responses selected by the settled address lines. Each written word starts
+from its saved value and goes through cross-coupled NAND latches with
+separate Load and Transfer phases. Inactive words are stored compactly.
+The rest of the address space and the fixed ROMs use indexed lookups.
+The delay model has no analogue effects, physical wire lengths or FPGA
+clock calibration.
+
+Both NAND engines use [Vesper's gate renderer](../web/raster.js) for the
+screen. Each bit of a 32-bit variable represents a different pixel.
+The beam circuit addresses the fixed sky and palette bands once. Object
+gates compute coverage, clipping, pattern addresses, transparency and
+pen numbers. The mixer selects RGB565 and expands the channels. The
+renderer uses settled values. The inspector traces delay events for the
+selected peripheral and sample, without simulating a serial cable or
+every physical pixel clock in real time.
+
+[History](../web/rewind.js) records frame boundaries, input values and
+the instruction index of each RAM store. A seek restores a checkpoint
+and silently re-executes the instruction engine up to the selected
+instruction. Timed inspection uses the actual predecessor for that point.
+The visible display list refers to the preceding frame's PUTs. Replaying
+that frame and counting PUTs identifies each object word unambiguously.
+The call view follows the return stack and subtracts one from each return
+address to identify its CALL. Code that wraps the stack or modifies
+control flow without CALL cannot be fully unwound this way.
+
 ## Board and reference material
 
 The 27 MHz input is pin 4. The PLL multiplies by 55/4 to 371.25 MHz.

@@ -36,6 +36,7 @@ on 127.0.0.1 port 7616. The game needs no server when bundled.
 | [Sound](../tests/test_audio.py) | Check 106,496 NAND voice updates, 35,000 mixed stereo samples and 72,000 audio packet characters. Decode three 720p game frames, including control intervals, 4,500 packets, clock continuity, start markers and 2,400 audio frames. |
 | [Link](../tests/test_links.py) | Decode all 65,536 ordered byte pairs, check control codes, running bias and NAND symbols against RTL. Exercise all UART bytes and framing faults. |
 | [Workbench](../tests/simulator.js) | Compare JS gate and instruction execution, RAM, stacks, live probes, delayed events and breakpoint handling. |
+| [Rewind](../tests/rewind.js) | Restore checkpoints across three engines and ring wrap. Trace every drawing word in a flight frame, same-value RAM writes and partial frames. Check branch, mute and halt behaviour. |
 | [Endurance](../tools/endurance.py) | Compare browser engines on every instruction, then both and RTL against the Python processor at every SHOW. |
 | [Desktop](../tests/desktop.js) | Feed staggered button gestures and keyboard characters. Verify task changes, a suspended game, BASIC programs, diagnostics, editing and worst-case display list length. |
 | [Game](../tests/gameplay.js) | A deterministic pilot reads the same state as the debugger. Only key masks change the game. Clear the first carrier and measure objects, instruction load and bonuses. |
@@ -55,8 +56,33 @@ each instruction. [Icarus](../tests/endurance_tb.v) runs the production
 CPU and memory with a ready display consumer. Compare every drawing word
 and every SFX event in order, frame costs, all 4,096 RAM words, 32 operand
 slots, 32 return slots and the next fetch at each frame. The full test
-covers 617 desktop and BASIC frames and 3,180 flight frames. Pixel
-generation, the physical USB probe and video timing have separate tests.
+covers 617 desktop and BASIC frames and 3,180 flight frames. On every
+frame the browser NAND renderer and the instruction engine's renderer
+also compare the winning object, pen, RGB565 value and expanded colour
+at every logical pixel. RTL video timing and the physical USB probe have
+separate tests.
+
+### Testing every delay
+
+```sh
+python -m tools.verify --endurance --full --timed 4
+```
+
+The ordinary NAND, ISA and Verilog runs start at reset and run continuously.
+The additional `--timed` pass runs the same instructions using an event queue.
+The test makes the instant CPU evaluator throw if the timed CPU calls it.
+It compares **every settled wire** with a separate instantaneous circuit
+on each instruction, then checks the architectural state and display as above.
+
+With `--timed` alone, one extra worker runs from reset. With `--timed 4`,
+each recording is split into four contiguous ranges. The later ranges
+initialize from Python state at the previous frame boundary, including the
+preceding SHOW signal levels. Transitions count changed CPU inputs and
+gate outputs, excluding the separate storage and peripheral circuits.
+Each phase starts with a simultaneous input change at zero. Its settling
+time is the number of subsequent delay groups before quiescence.
+For a short test reuse the generated inputs with
+`python -m tools.endurance --limit 6 --timed`.
 
 ## Formal boundary
 

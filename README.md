@@ -2,7 +2,7 @@
 
 **A 16-bit computer for the Tang Nano 20K, a browser workbench and a game written in its own language.**
 
-[Download Genesis 16](https://github.com/daveManDaveDude/16-bit-computer/raw/refs/heads/main/release/Genesis16.zip) · [Play guide](docs/play.md) · [Engineering journal](docs/journal.md) · [Hardware and ISA](docs/architecture.md) · [Glimmer](docs/glimmer.md) · [Verification](docs/testing.md)
+[Download Genesis 16](https://github.com/daveManDaveDude/16-bit-computer/raw/refs/heads/main/release/Genesis16.zip) · [Play guide](docs/play.md) · [Trace the ship](docs/lab.md) · [Engineering journal](docs/journal.md) · [Hardware and ISA](docs/architecture.md) · [Glimmer](docs/glimmer.md) · [Verification](docs/testing.md)
 
 ![Sundiver title rendered by the G16](docs/images/title.png)
 
@@ -53,10 +53,14 @@ and on the FPGA. All graphics come from a software-generated display list.
 * **Logic** lets you navigate two-input NAND gates in the CPU and peripherals.
   Try a sum bit, the carry chain, a RAM latch or a TMDS output. Drag the
   timing graph to freeze a sample. **Find pulse** jumps to a wire that
-  switches twice in one phase. Select the NAND engine to evaluate the
-  circuit for every instruction, or the instruction engine for normal play.
-* **Source** links Glimmer lines to disassembly, with breakpoints. F5 freezes
-  or resumes, F7 or F10 steps once and F8 advances to the next page flip.
+  switches twice in one phase. **Timed NAND** propagates every instruction
+  through the CPU and clocked storage with one delay per gate.
+* **Rewind** keeps 600 recent frames. [Follow a ship](docs/lab.md) from its
+  pixels back to the instruction that drew it, then look up the caller in
+  Glimmer. **Latest** returns to the present. Run from the past to try a
+  different move.
+* **Source** links Glimmer lines to disassembly, the call stack and breakpoints.
+  F5 freezes or resumes, F7 or F10 steps once and F8 runs to the next page flip.
 * **Memory** opens named variables, work RAM, stacks, program, pattern and sky
   ROMs, display lists, palettes and rendered pixels. Trace the last write
   to a RAM word or stack slot, or follow a pixel back to the colour mixer.
@@ -92,7 +96,10 @@ python -m tools.pack
 ```
 
 Add `--endurance` to verify every frame of the 74-million-instruction
-desktop and game recordings through both simulators and Verilog.
+desktop and game recordings through the simulators and Verilog. Add
+`--timed 4` for four additional workers checking NAND propagation on
+every instruction. For a headless gate render use
+`python -m genesis run software/boot.gl --gates --png build/title.png`.
 The verification build leaves the board untouched. To configure volatile SRAM
 on Windows run `python -m tools.board --load`. For the controller use
 `python -m tools.pad`. See [testing](docs/testing.md) for physical replays

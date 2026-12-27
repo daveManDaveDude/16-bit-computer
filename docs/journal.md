@@ -320,3 +320,38 @@ without registering a proprietary tool licence.
   buffer and closure while active. Verified the actual hidden controller
   window with a simulated port crossing from 255 to 0. No audio was sent
   to the TV and no system sound setting changed.
+
+### Following a pixel back to its source
+
+* The workbench originally drew a frame using the fast reference renderer
+  even when the CPU ran through NANDs. Evaluating every gate separately
+  for every texel made interactive use impractical. Packed 32 independent
+  columns into each JavaScript word and cached the immutable background
+  addresses. The beam, object and mixer circuits now draw both gate modes.
+  Checked all four background modes, edge wrapping, zero ink and randomly
+  populated 255-object pages. The command line can also render with NANDs.
+* A trace constructed from two settled samples showed delays but could
+  hide a dependency on the answer. Added a mode where the actual event
+  queue drives retirement. It settles addresses before applying memory
+  responses and clocks written words through cross-coupled NANDs. Disabled
+  the ordinary CPU evaluator as a test. The first 16,287 instructions to
+  the title produced 12,703,050 CPU pin and gate changes over 975,974
+  settling units. The gate and instruction PNGs matched byte for byte.
+* Short button taps could disappear while waiting for a slow frame.
+  Remember new presses until the next input latch. Split F8 into short
+  batches and allow Pause to interrupt. An OUT followed by HALT after
+  the last SHOW also changed a CLI capture prematurely. Latch the style
+  with SHOW in both Python machines, as Vesper does. Added a regression
+  for this case and a guard against overwriting the input with its PNG.
+* A full trace of every gate was unnecessary for reverse stepping.
+  Keep the last 600 frame intervals and replay from the selected
+  checkpoint. Track store positions including repeated values. Tested
+  all 188 PUTs of one flight frame, 100 RAM writers, ring wrap, HALT
+  and branching in the middle of an unfinished page.
+* In the offline browser a click at (159,156) on the player ship led to
+  object 56, then PUT at $008D in bios.gl. The age variable led to a
+  store at $088A in flight.gl. In a separate capture the call stack
+  traced a status bar back to sundiver.gl line 57. Setting a breakpoint
+  there stopped execution at $0B69. Drawing thousands of disassembly rows
+  made scrolling slow, so the listing now keeps just the visible rows
+  and a margin. Checked the rewind controls at 375 CSS pixels as well.

@@ -2,6 +2,7 @@
 (() => {
 const $=id=>document.getElementById(id);
 const icons={
+    rewind:"M3 3v6h6 M3 9a9 9 0 1 1 1 8 M12 7v5l4 2",
     edit:"M14 5l5 5M4 20l5-1L21 7l-5-5L4 14z M13 20h8",
     monitor:"M3 4h18v13H3z M8 21h8 M12 17v4",
     logic:"M5 5h6a7 7 0 0 1 0 14H5z M1 9h4 M1 15h4 M18 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
@@ -26,13 +27,14 @@ const icons={
 };
 const icon=name=>'<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>';
 for(const el of document.querySelectorAll("[data-icon]"))el.insertAdjacentHTML("afterbegin",icon(el.dataset.icon));
-const {hex,disasm,signed,Computer,Display}=G16;
+const {hex,disasm,signed,RecordedComputer,Display}=G16;
 const original=window.CARTRIDGE, cart={...original,title:"Sundiver"};
-const cpu=new Computer(cart,window.FABRIC), video=new Display(cart.art);
+const cpu=new RecordedComputer(cart,window.FABRIC), video=new Display(cart.art);
+const tape=new G16.Rewind(cpu);
 const ctx=$("screen").getContext("2d",{alpha:false});
 const img=ctx.createImageData(320,180);
 const pixels=new Uint32Array(img.data.buffer);
-let tab="machine",part=2,running=true,accurate=false,speed=1;
+let tab="machine",part=2,running=true,accurate=false,timed=false,speed=1,steppingFrame=false;
 let lastPaint=null, count=0, keys=0, pending=0, holdTimer, lastClock=0, clock=0, measure=0, frames=0;
 let gateBudget=0, pulse=0, soundEnabled=false, audio=null, follow=true;
 const history=Array(70).fill(0), breaks=new Set();
@@ -77,16 +79,18 @@ function toast(text) {
     $("toast").textContent=text;$("toast").classList.add("show");
     holdTimer=setTimeout(()=>$("toast").classList.remove("show"),2400);
 }
-function setRun(val) {
+function setRun(val,stepped=false) {
     if(val&&cpu.halted){toast("CPU halted. Reset to run again.");return;}
+    if(val)continueHere();
+    const capture=!val&&(running||stepped);
     if(val&&!running)skipBreak=breaks.has(cpu.pc);
-    running=val;clock=gateBudget=0;
+    running=val;steppingFrame=false;clock=gateBudget=0;
     if(tab==="studio")resumeStudio=false;
     $("power").innerHTML=icon(val?"pause":"play")+(val?"Pause":"Run");
     $("power").title=val?"Pause simulation (F5)":"Run simulation (F5)";
     $("led").classList.toggle("paused",!val);
     $("status").textContent=cpu.halted?"Halted":val?"Running":"Paused";
-    if(!running){cpu.capture(true);$("fps").textContent="0";}
+    if(capture){cpu.capture(true,timed);$("fps").textContent="0";}
     refresh(true);
 }
 function select(name) {
@@ -107,32 +111,107 @@ function select(name) {
 for(const el of document.querySelectorAll("[data-tab]"))el.onclick=()=>select(el.dataset.tab);
 function frameComplete() {
     history.shift();history.push(cpu.lastSteps);
-    frames++;pending=0;
+    frames++;
     nextCharacter();
+    tape.mark();
     $("bezel").classList.toggle("basic",!!(cpu.output&256));
+}
+function historyBar() {
+    $("historyBar").hidden=!tape.opened;
+    $("rewind").setAttribute("aria-expanded",String(tape.opened));
+    if(!tape.opened)return;
+    $("pastFrame").max=tape.rows.length-1;
+    $("pastFrame").value=tape.index;
+    $("pastStep").max=tape.lastOffset;
+    $("pastStep").value=tape.offset;
+    $("pastStep").disabled=!tape.lastOffset;
+    $("pastNumber").textContent=String(cpu.ticks).padStart(5,"0");
+    $("pastOffset").textContent=tape.offset.toLocaleString("en-US");
+    $("stepBack").disabled=cpu.steps===tape.earliest;
+    $("frameBack").disabled=tape.index===0;
+}
+function review() {
+    if(running)setRun(false);
+    resumeStudio=false;
+    stopEffects();
+    tape.open();
+    historyBar();
+}
+function visit(step) {
+    tape.seek(step,timed);
+    $("status").textContent=cpu.halted?"Halted":step===tape.tip?"Paused":"Review";
+    $("bezel").classList.toggle("basic",!!(cpu.output&256));
+    history.fill(0);
+    for(let i=0;i<history.length;i++)
+        history[i]=tape.rows[tape.index-i]?.lastSteps||0;
+    history.reverse();
+    follow=true;
+    historyBar();
+    refresh(true);
+}
+function continueHere() {
+    if(!tape.opened)return;
+    if(tape.commit()){
+        inputQueue.length=0;
+        held.clear();applyKeys();pending=0;
+    }
+    historyBar();
+}
+function latest() {
+    visit(tape.tip);
+    continueHere();
+}
+$("rewind").onclick=()=>tape.opened?latest():review();
+$("latest").onclick=latest;
+$("pastFrame").oninput=e=>visit(tape.rows[+e.target.value].steps);
+$("pastStep").oninput=e=>visit(tape.current.steps+(+e.target.value));
+$("frameBack").onclick=()=>visit(tape.rows[tape.index-1].steps);
+$("stepBack").onclick=()=>visit(cpu.steps-1);
+function showOrigin(position,message) {
+    if(position<tape.earliest){toast("That instruction is outside the retained frames.");return;}
+    review();visit(position);select("code");
+    toast(message+" · $"+hex(cpu.pc));
+}
+function drawingOrigin(slot,second=false) {
+    if(slot<0){toast("The sky is a background ROM. Pick an object to find its PUT.");return;}
+    showOrigin(tape.origin(slot,second),"Object "+slot+" · "+(second?"attributes":"position"));
+}
+$("putOrigin").onclick=()=>{
+    if(running)setRun(false);
+    const point=probes.at(probes.h,probes.v);
+    drawingOrigin(point.layer);
+};
+function latchKeys() {
+    // A short press during a slow gate frame belongs to the NEXT frame.
+    if(cpu.steps===cpu.start){cpu.keys=keys|pending;pending=0;}
 }
 function next(how) {
     resumeStudio=false;
     if(running)setRun(false);
     if(cpu.halted)return;
-    cpu.keys=keys|pending;
+    continueHere();
+    if(how==="frame"&&accurate) {
+        // Reuse the time-sliced gate loop so even long frame steps can
+        // be interrupted with Pause while the interface stays responsive.
+        setRun(true);
+        steppingFrame=true;
+        $("status").textContent="To frame";
+        return;
+    }
+    latchKeys();
     const old=cpu.ticks;
     try {
-        if(how==="frame") {
-            if(accurate){
-                let cap=150000;
-                while(!cpu.halted && cpu.ticks===old && cap-- > 0)cpu.gateStep();
-                if(!cpu.halted && cpu.ticks===old)throw Error("No SHOW or HALT within 150,000 instructions");
-            } else cpu.frame(cpu.keys);
-        } else if(accurate) cpu.gateStep();
+        if(how==="frame")cpu.frame(cpu.keys);
+        else if(accurate) cpu.gateStep(timed);
         else {cpu.capture();cpu.step();}
     } catch(e) {toast(e.message);}
     if(cpu.ticks!==old)frameComplete();
-    follow=true;setRun(false);
+    follow=true;setRun(false,true);
 }
 function restart() {
     stopEffects();
-    cpu.reset();history.fill(0);keys=pending=0;lastPaint=null;inputQueue.length=0;held.clear();applyKeys();
+    cpu.reset(timed);history.fill(0);keys=pending=0;lastPaint=null;inputQueue.length=0;held.clear();applyKeys();
+    tape.clear();historyBar();
     $("bezel").classList.remove("basic");
     setRun(true);toast("Computer restarted");
 }
@@ -140,7 +219,20 @@ $("power").onclick=()=>setRun(!running);
 $("step").onclick=()=>next("step");
 $("frame").onclick=()=>next("frame");
 $("reset").onclick=restart;
-$("engine").onchange=e=>{accurate=e.target.value==="gate";gateBudget=0;clock=0;toast(accurate?"NAND engine · "+cpu.fabric.net.gates.length.toLocaleString("en-US")+" processor gates per instruction":"Instruction engine · 60 frames per second");};
+let raster;
+$("engine").onchange=e=>{
+    if(steppingFrame)setRun(false);
+    timed=e.target.value==="timed";
+    accurate=e.target.value!=="fast";gateBudget=0;clock=0;
+    if(accurate)raster??=new G16.NandRaster(video,cart.art,probes.blocks);
+    video.renderer=accurate?raster:null;
+    lastPaint=probes.focus=null;
+    if(!timed)cpu.timedTrace=null;
+    else if(!running)cpu.timedTrace=cpu.fabric.timedInstruction(cpu.previous,cpu);
+    logic.last=null;
+    refresh(true);
+    toast(timed?"Timed NAND · Gate delays and latches":accurate?"NAND engine · CPU and display":"Instruction engine · 60 frames per second");
+};
 document.addEventListener("change",e=>{if(e.target.tagName==="SELECT")e.target.blur();});
 $("speed").onchange=e=>{speed=+e.target.value;clock=0;};
 function full() {
@@ -314,8 +406,12 @@ function inspector() {
             block(running?"Sampled instruction":"Next instruction",
             '<div class="opline"><span class="address">$'+hex(pc)+'</span><b>'+op+'</b><span>'+arg+'</span></div>'+
             bits(cpu.rom[pc]) + jump("logic","Trace NAND gates"))+
-            block("Instruction activity",graph()+'<div class="meta"><span>'+cpu.lastSteps.toLocaleString("en-US")+' / frame</span><span>'+
-            (cpu.lastSteps/1500).toFixed(1)+'% budget</span></div>',true);
+            (timed&&cpu.timedTrace?
+                block("Timed instruction",row("CPU delay",cpu.timedTrace.events.length-cpu.timedTrace.phases.length+" τ")+
+                      row("Wire changes",cpu.timedTrace.events.reduce((total,set)=>total+set.length,0).toLocaleString("en-US"))+
+                      row("Steps in frame",(cpu.steps-cpu.start).toLocaleString("en-US")),true):
+                block("Instruction activity",graph()+'<div class="meta"><span>'+cpu.lastSteps.toLocaleString("en-US")+' / frame</span><span>'+
+                (cpu.lastSteps/1500).toFixed(1)+'% budget</span></div>',true));
     } else if(part===0) {
         html=block("Input bus",bits(cpu.keys)+row("Port value","$"+hex(cpu.keys)))+
           block("Live switches",["Left","Right","Fire","Flux","Pause","Desk"].map((n,i)=>row(n,keys&(1<<i)?"Closed":"Open",keys&(1<<i)?"on":"")).join(""))+
@@ -344,9 +440,11 @@ function inspector() {
     }
     $("readout").innerHTML=html;
 }
-const byLine=new Map(), assembly=new Map();
+const byLine=new Map(), assembly=new Map(), addresses=[];
 function indexSource(){
     byLine.clear();assembly.clear();openFile="";
+    addresses.length=0;
+    assemblyBase=-1;stackCapture=-1;caller=null;
     $("file").replaceChildren();$("variables").replaceChildren();
     for(const [pc,[file,n]] of Object.entries(cart.locations)){
         const key=file+"#"+n;
@@ -357,7 +455,8 @@ function indexSource(){
     for(const [name,[i]] of names)$("variables").add(new Option(name,i));
     $("variables").disabled=!names.length;
 }
-let openFile="",hotSource,hotAsm;
+let openFile="",hotSource,comingFrom,stackCapture=-1,caller=null;
+let assemblyBase=-1,assemblyEnd=0;
 function highlight(text) {
     if(text.trimStart().startsWith("#"))return '<span class="comment">'+escape(text)+'</span>';
     return escape(text).replace(/"[^"]*"|(?:#|'|\/\/).*|\b(?:if|else|elseif|while|for|to|return|proc|var|const|let|and|or|not|xor|end|break|continue|then|include|step|0x[\da-f]+|0b[01]+|\d+)\b/gi,
@@ -376,17 +475,42 @@ function loadSource(file) {
     $("sourceLines").scrollTop=0;
 }
 function loadAssembly() {
-    let chunks=[],addresses=[];
     for(let pc=0;pc<cart.dataStart;pc+=cpu.rom[pc]===32?2:1) {
-        const [op,arg]=disasm(cpu.rom,pc);
+        assembly.set(pc,addresses.length);
         addresses.push(pc);
-        chunks.push('<div class="line">'+lineButton(pc,hex(pc))+'<code><span class="raw">'+hex(cpu.rom[pc])+
-          '</span>   <span class="ins">'+op.toUpperCase().padEnd(6)+'</span>'+arg+'</code></div>');
     }
-    $("assemblyLines").innerHTML=chunks.join("");
-    const children=$("assemblyLines").children;
-    addresses.forEach((addr,i)=>assembly.set(addr,children[i]));
+    $("assemblyLines").innerHTML='<div style="height:'+addresses.length*25+'px"></div>';
 }
+// One row every 25 CSS pixels, with two spacers preserving the complete
+// scroll range. No need to build thousands of DOM nodes to read one PUT.
+function paintAssembly(center=false) {
+    const view=$("assemblyLines"),height=view.clientHeight;
+    if(!height||!addresses.length)return;
+    const hot=assembly.get(sampled("pc")),picked=assembly.get(caller);
+    const focus=picked??hot;
+    if(center&&focus!==undefined) {
+        const top=focus*25+8-view.scrollTop;
+        if(top<55||top>height-60)view.scrollTop=focus*25+8-height*.42;
+    }
+    const from=Math.max(0,Math.floor((view.scrollTop-8)/25)-10);
+    const end=Math.min(addresses.length,from+Math.ceil(height/25)+22);
+    if(from!==assemblyBase||end!==assemblyEnd){
+        const rows=['<div style="height:'+from*25+'px"></div>'];
+        for(let i=from;i<end;i++){
+            const pc=addresses[i],[op,arg]=disasm(cpu.rom,pc);
+            rows.push('<div class="line">'+lineButton(pc,hex(pc))+'<code><span class="raw">'+hex(cpu.rom[pc])+
+              '</span>   <span class="ins">'+op.toUpperCase().padEnd(6)+'</span>'+arg+'</code></div>');
+        }
+        rows.push('<div style="height:'+(addresses.length-end)*25+'px"></div>');
+        view.innerHTML=rows.join("");
+        assemblyBase=from;assemblyEnd=end;
+    }
+    for(const c of ["current","caller"])view.querySelector("."+c)?.classList.remove(c);
+    if(hot>=from&&hot<end)view.children[hot-from+1].classList.add("current");
+    if(picked>=from&&picked<end)view.children[picked-from+1].classList.add("caller");
+}
+$("assemblyLines").onscroll=()=>paintAssembly();
+new ResizeObserver(()=>paintAssembly()).observe($("assemblyLines"));
 function centerIn(container,el) {
     if(!el)return;
     const dh=el.getBoundingClientRect().top-container.getBoundingClientRect().top;
@@ -395,19 +519,45 @@ function centerIn(container,el) {
 function codeView() {
     if(!assembly.size)loadAssembly();
     const pc=sampled("pc"),src=cart.locations[pc];
-    if(follow&&src)loadSource(src[0]);
+    const calls=$("callStack");
+    if((running?-2:cpu.captureId)!==stackCapture) {
+        stackCapture=running?-2:cpu.captureId;
+        caller=null;
+        calls.replaceChildren();
+        if(running)calls.add(new Option("Pause to inspect",""));
+        else {
+            const add=(word,label)=>{
+                const place=cart.locations[word];
+                calls.add(new Option(label+" · $"+hex(word)+(place?" · "+place[0]+" "+place[1]:""),word));
+            };
+            add(pc,"PC");
+            for(let n=cpu.rp-1;n>=0;n--){
+                const call=(cpu.returns[n]-1)&16383;
+                if(cpu.rom[call]>>>14===3)add(call,"Caller "+(cpu.rp-n));
+            }
+        }
+        calls.disabled=calls.length<2;
+    }
+    const reference=caller===null?null:cart.locations[caller];
+    if(reference)loadSource(reference[0]);
+    else if(follow&&src)loadSource(src[0]);
     else if(!openFile)loadSource($("file").value);
-    hotSource?.classList.remove("current");hotAsm?.classList.remove("current");
+    hotSource?.classList.remove("current");comingFrom?.classList.remove("caller");
     hotSource=src&&src[0]===openFile?$("sourceLines").children[src[1]-1]:null;
-    hotAsm=assembly.get(pc);
-    hotSource?.classList.add("current");hotAsm?.classList.add("current");
-    if(follow) {centerIn($("sourceLines"),hotSource);centerIn($("assemblyLines"),hotAsm);}
+    comingFrom=reference?$("sourceLines").children[reference[1]-1]:null;
+    hotSource?.classList.add("current");comingFrom?.classList.add("caller");
+    if(comingFrom||follow)centerIn($("sourceLines"),comingFrom||hotSource);
+    paintAssembly(follow||caller!==null);
     $("followPC").classList.toggle("active",follow);
 }
-$("file").onchange=e=>{follow=false;loadSource(e.target.value);codeView();};
-$("followPC").onclick=()=>{follow=!follow;codeView();};
+$("callStack").onchange=e=>{
+    caller=e.target.selectedIndex>0?+e.target.value:null;
+    follow=caller===null;codeView();
+};
+$("file").onchange=e=>{caller=null;$("callStack").selectedIndex=0;follow=false;loadSource(e.target.value);codeView();};
+$("followPC").onclick=()=>{caller=null;$("callStack").selectedIndex=0;follow=!follow;codeView();};
 for(const id of ["sourceLines","assemblyLines"]) {
-    $(id).addEventListener("wheel",()=>{follow=false;},{passive:true});
+    $(id).addEventListener("wheel",()=>{follow=false;$("followPC").classList.remove("active");},{passive:true});
     $(id).onclick=e=>{
         const button=e.target.closest("[data-break]");
         if(!button)return;
@@ -444,6 +594,12 @@ function goMem(name,at) {
     memoryView();
 }
 $("variables").onchange=e=>goMem("ram",Number(e.target.value));
+$("writer").onclick=()=>{
+    if(running)setRun(false);
+    if(bank==="ram")showOrigin(cpu.storeAt[memAddr],"Write to $"+hex(memAddr));
+    else if(bank==="front")drawingOrigin(memAddr>>1,!!(memAddr&1));
+    else if(rendered())drawingOrigin(video.object[memAddr]);
+};
 $("traceWord").onclick=()=>{
     if(pixelBank()) {
         probes.h=(memAddr%320)*4;probes.v=Math.floor(memAddr/320)*4;
@@ -476,6 +632,9 @@ function memoryView() {
     const val=arr[memAddr]||0;
     $("traceWord").hidden=!cells[bank]&&!pixelBank();
     $("traceWord").textContent=pixelBank()?"Trace this pixel ↗":"Trace stored bits ↗";
+    $("writer").hidden=bank!=="ram"&&bank!=="front"&&!rendered();
+    $("writer").textContent=bank==="ram"?"Find last write ↗":"Find drawing instruction ↗";
+    $("writer").disabled=!n||(bank==="ram"?!cpu.written[memAddr]:rendered()&&video.object[memAddr]<0);
     const last=Math.min(pageBase+pageSize,n);
     let s='<div class="hexrow"><span>ADDR</span>'+Array.from({length:8},(_,i)=>'<span>+'+i+'</span>').join("")+'<span>ASCII</span></div>';
     for(let i=pageBase;i<last;i+=8) {
@@ -506,8 +665,9 @@ function memoryView() {
 }
 function refresh(force=false) {
     if(tab==="machine"){
-        if(force||lastPaint!==cpu.front) {
+        if(lastPaint!==cpu.front) {
             video.paint(pixels,cpu.front,cpu.mode);ctx.putImageData(img,0,0);lastPaint=cpu.front;
+            probes.focus=cpu.front;
         }
         if(force)inspector();
     }else if(tab==="logic"&&force)logic.update(running);
@@ -528,12 +688,17 @@ function loop(now) {
                 gateBudget=Math.min(30,gateBudget+dt*.74*speed);
                 const start=performance.now();
                 while(gateBudget>0 && performance.now()-start<Math.min(gateBudget,15)) {
-                    for(let k=0;k<32&&!cpu.halted;k++) {
+                    for(let k=0;k<(timed?4:32)&&!cpu.halted;k++) {
                         if(!skipBreak&&breaks.has(cpu.pc)){breakpoint();break;}
                         skipBreak=false;
-                        if(cpu.steps===cpu.start)cpu.keys=keys|pending;
-                        cpu.gateStep();
-                        if(cpu.steps===cpu.start)frameComplete();
+                        latchKeys();
+                        cpu.gateStep(timed);
+                        if(cpu.steps===cpu.start) {
+                            frameComplete();
+                            if(steppingFrame){follow=true;setRun(false);break;}
+                        } else if(!cpu.halted&&cpu.steps-cpu.start>=150000) {
+                            throw Error("No SHOW or HALT within 150,000 instructions");
+                        }
                     }
                     if(!running||cpu.halted)break;
                 }
@@ -541,7 +706,8 @@ function loop(now) {
             } else {
                 clock+=dt*.06*speed;
                 while(clock>=1&&running&&!cpu.halted) {
-                    const finished=cpu.frame(keys|pending,breaks.size?breaks:null,skipBreak);
+                    latchKeys();
+                    const finished=cpu.frame(cpu.keys,breaks.size?breaks:null,skipBreak);
                     skipBreak=false;
                     if(!finished){breakpoint();break;}
                     if(!cpu.halted)frameComplete();

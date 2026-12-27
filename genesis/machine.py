@@ -12,7 +12,7 @@ class Machine:
         self.ram = [0] * 4096
         self.stack = [0] * 32
         self.returns = [0] * 32
-        self.keys = self.input = self.ticks = self.sound = self.output = 0
+        self.keys = self.input = self.ticks = self.sound = self.output = self.mode = 0
         self.front, self.back, self.audio, self.stream = [], [], [], []
         self.halted = False
         self.steps = 0
@@ -29,6 +29,7 @@ class Machine:
                 self.halted = True
             elif n == 2:
                 self.front, self.back = self.back[:510], []
+                self.mode = self.output & 3
                 self.ticks = (self.ticks + 1) & 65535
             elif n == 3:
                 self.stack[self.sp] = a

@@ -125,7 +125,13 @@ pause key. P leaves Beacon and the display running.
 * **Source** pairs a Glimmer line with its generated assembly. Click a line
   number or instruction address to add or clear a breakpoint. Follow PC
   scrolls to the sampled instruction. Stop before stepping through a routine.
-* The instruction engine is the normal way to play. It samples the NANDs at
-  adjacent instructions in each frame. The slower NAND engine propagates each
-  instruction through the entire CPU netlist and clocks the registers. Both
-  use the same cartridge.
+* **Rewind** pauses and opens two sliders. Choose a frame, then an instruction
+  in it. **Latest** restores the original position. Running, stepping or
+  advancing a frame from an earlier point discards its future. Reset clears
+  the history. Follow the [ship tracing exercise](lab.md) for a walkthrough
+  of **Find drawing instruction**, **Find last write** and **Call stack**.
+* Use **Instruction engine** for normal play. It samples adjacent instructions
+  each frame. **NAND engine** evaluates the CPU netlist for every instruction
+  and the Vesper circuits for each displayed image. **Timed NAND** also follows
+  each transition through the CPU and clocked storage. Try F7 first. F8 may
+  take several seconds in this mode. Pause can interrupt a long frame.
