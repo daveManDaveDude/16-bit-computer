@@ -49,6 +49,20 @@ function bits(value,width=16,select=-1,clickable=false) {
 const probes=new G16.Probes(cpu,video,cart.art);
 const logic=new LogicView(cpu,probes,v=>setRun(!v),bits);
 let skipBreak=false;
+const inputQueue=[];
+function nextCharacter() {
+    if(!(cpu.output&256))inputQueue.length=0;
+    else if(inputQueue.length)cpu.aux=((cpu.aux^128)&128)|inputQueue.shift();
+}
+function enqueue(text) {
+    for(const c of text.toUpperCase().replace(/\r\n?|\n/g,"\r")){
+        const n=c.charCodeAt(0);
+        if(inputQueue.length<4096 && (n===8||n===13||n>=32&&n<=95))inputQueue.push(n);
+    }
+}
+$("screen").addEventListener("paste",e=>{
+    if(cpu.output&256){e.preventDefault();enqueue(e.clipboardData.getData("text/plain"));}
+});
 function toast(text) {
     clearTimeout(holdTimer);
     $("toast").textContent=text;$("toast").classList.add("show");
@@ -77,6 +91,8 @@ for(const el of document.querySelectorAll("[data-tab]"))el.onclick=()=>select(el
 function frameComplete() {
     history.shift();history.push(cpu.lastSteps);
     frames++;pending=0;
+    nextCharacter();
+    $("bezel").classList.toggle("basic",!!(cpu.output&256));
 }
 function next(how) {
     if(running)setRun(false);
@@ -94,7 +110,7 @@ function next(how) {
     cpu.capture();follow=true;refresh(true);
 }
 function restart() {
-    cpu.reset();history.fill(0);keys=pending=0;lastPaint=null;
+    cpu.reset();history.fill(0);keys=pending=0;lastPaint=null;inputQueue.length=0;held.clear();applyKeys();
     setRun(true);toast("Computer restarted");
 }
 $("power").onclick=()=>setRun(!running);
@@ -171,6 +187,10 @@ function key(e,down) {
     }
     if(e.code==="Escape"&&(document.fullscreenElement||$("bezel").classList.contains("theater"))){
         if(down)full();return;
+    }
+    if(tab==="machine" && (cpu.output&256)) {
+        const c=e.key==="Enter"?"\r":e.key==="Backspace"?"\b":e.key.length===1?e.key:null;
+        if(c!==null){e.preventDefault();if(down)enqueue(c);return;}
     }
     const m=keyMap[e.code];
     if(m) {
@@ -272,7 +292,7 @@ function inspector() {
             block("Source map",row("File",src?escape(src[0]):"runtime")+row("Line",src?src[1]:"—")+jump("code","Open source"));
     } else if(part===3) {
         html=block("Allocation",row("Static words",cart.used)+row("Free words",4096-cart.used)+row("Last write","$"+hex(cpu.lastWrite)))+
-            block("Live watches",["score","lives","wave","charge","pilot","alive","age"].map(name=>row(name,cpu.ram[cart.symbols[name][0]])).join(""))+
+            block("Live watches",["score","lives","wave","charge","pilot","alive","age"].filter(name=>cart.symbols[name]).map(name=>row(name,cpu.ram[cart.symbols[name][0]])).join(""))+
             block("Address bus",bits(cpu.lastWrite,12)+jump("memory","Inspect work RAM"));
     } else if(part===4) {
         const ink=Array.from(video.pens.slice(0,32)).map(c=>{

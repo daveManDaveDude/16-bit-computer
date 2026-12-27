@@ -1,0 +1,91 @@
+# Flying Sundiver
+
+## Start on a computer
+
+Extract the archive first. Open **build/Genesis.html** in a desktop browser.
+All program code, art, source and debugger panels are inside that file. There
+is no installation, network connection or local server to set up. On Windows
+you can also double-click **Play Sundiver.cmd**.
+
+## Start on the Tang Nano 20K
+
+Connect the board by its USB-C data port and plug its video output into an
+HDMI display. Select the matching input. If Sundiver is already running, the
+board needs no PC program to play.
+
+To reload after power loss, run **Load FPGA.cmd** from the extracted archive.
+It uses Python 3.11 or newer on Windows and the stock FTDI D2XX driver.
+The loader looks for a single compatible Tang USB debugger and checks the
+GW2A(R)-18C device ID. It replaces the current volatile FPGA configuration.
+It leaves flash and the USB drivers alone. Wait for DONE and USERCODE verification.
+Keep USB power on. A new power cycle restores whatever was previously in flash.
+
+The optional **FPGA Controller.cmd** window sends keys from the PC to the
+physical board. Keep it focused while playing and look at the TV. Closing
+the window releases the keys. The board times out missing input after
+300 ms. Only one program can use the debugger at a time. Close the controller
+before reloading or running hardware tests.
+
+If your board uses an openFPGALoader-compatible driver, the alternative
+SRAM command from the extracted directory is
+`openFPGALoader -b tangnano20k -m build/genesis.fs`. The included USB
+controller and hardware tests use Windows D2XX specifically.
+
+## Controls
+
+| Action | Keyboard | Two small user buttons |
+| --- | --- | --- |
+| Launch or retry | Space | Tap either |
+| Steer | Left and Right, or A and D | Hold the corresponding button |
+| Fire | Hold Space or Z | Automatic once you play with the buttons |
+| Spend full Flux | X or Shift | Tap both |
+| Pause or resume game | P | Hold both about 1.1 seconds, then release |
+| Open Beacon | Esc | Hold both about 2.5 seconds, then release |
+| Choose an app or page RAM | Left / Right | Tap one |
+| Open an app, return from guide or RAM | Space | Press both together and release |
+| Run or stop Orbit BASIC | Type RUN and press Enter, then Enter to stop | Tap both |
+
+With the two-button controls, longer holds pass through the shorter actions.
+A long hold can use a full Flux meter. In Beacon choose **Resume flight**
+to return to a suspended game. **Title screen** discards the flight.
+The high score lasts until reset.
+
+## The first three waves
+
+Shoot gaps in the patrol and watch for ships that break formation. The
+three shields intercept enemy fire while your shots pass through. A flashing
+ship is briefly protected. Chain kills within a second and a half to build
+the multiplier up to five. Each kill charges Flux. Shoot the courier and
+catch its diamond to fill the meter in one go.
+
+At full Flux, fire Nova for three seconds of protection and a spread of shots.
+Every third wave brings a moving carrier with escorts. Watch its health bar,
+avoid its three-shot volleys, and destroy all the escorts as well. Clearing
+a carrier restores a life up to a maximum of five.
+
+## Debugger keys
+
+In the browser, **F** toggles full screen, **M** toggles effects and **?**
+opens help. In the simulator and the FPGA Controller window, **F5** freezes
+or runs the processor, **F10** executes one instruction and **F8** advances
+to the next presented frame. Freezing the processor differs from the game
+pause key. P leaves Beacon and the display running.
+
+* Select a chip on **Machine** for live values. Select **Display → Probe a pixel**
+  and click the picture. On **Logic** try Sprite fetch, Colour mixer or TMDS lane.
+  H and V are physical pixel clocks and scan lines. Each logical pixel spans
+  four of each. Adjacent identical inputs show **Steady**.
+* Pick a named bus and bit, click a gate to trace its inputs and use the back
+  arrow to retrace the path. Drag the canvas or use the mouse wheel. Wire IDs
+  are local to the selected circuit. Replay freezes execution and shows
+  simultaneous transitions in units of one NAND delay.
+* **Memory** shows RAM, both stacks, both display lists and the ROMs. Jump
+  to a hex word address or pick a named variable. **Trace stored bits** shows
+  the last write to that word with the two clock phases separated.
+* **Source** pairs a Glimmer line with its generated assembly. Click a line
+  number or instruction address to add or clear a breakpoint. Follow PC
+  scrolls to the sampled instruction. Stop before stepping through a routine.
+* The instruction engine is the normal way to play. It samples the NANDs at
+  adjacent instructions in each frame. The slower NAND engine propagates each
+  instruction through the entire CPU netlist and clocks the registers. Both
+  use the same cartridge.

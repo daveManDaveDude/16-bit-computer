@@ -1,0 +1,95 @@
+# Project Genesis
+
+**A 16-bit computer for the Tang Nano 20K, a browser workbench and a game written in its own language.**
+
+[Download Genesis 16](https://github.com/daveManDaveDude/16-bit-computer/raw/refs/heads/main/release/Genesis16.zip) · [Play guide](docs/play.md) · [Engineering journal](docs/journal.md) · [Hardware and ISA](docs/architecture.md) · [Glimmer](docs/glimmer.md) · [Verification](docs/testing.md)
+
+![Sundiver title rendered by the G16](docs/images/title.png)
+
+Extract the ZIP and open **build/Genesis.html**. Hold **Space** to launch and
+fire, steer with the **arrow keys** and press **X** when the Flux meter is full.
+**P** pauses, **F** fills the screen, **M** enables effects and **Esc** opens
+Beacon OS. The simulator runs offline in a desktop browser.
+
+On the Tang Nano 20K, connect USB and HDMI. With the stock Windows D2XX driver
+and Python 3.11+, run **Load FPGA.cmd** from the extracted ZIP. Either user
+button starts automatic fire and steers. Tap both for Nova. Hold both about
+one second to pause or two and a half seconds for Beacon. The optional
+**FPGA Controller.cmd** window accepts PC keys while focused. This build
+uses volatile SRAM. Reload after power loss. The TV receives video-only
+DVI signalling through the HDMI connector.
+
+## Sundiver
+
+An original arcade shooter set over the Basin. Break formations, chase a
+courier, catch falling energy, chain kills and survive the carrier waves.
+The [game](software/sundiver.gl), [flight rules](software/flight.gl) and
+[fleet](software/fleet.gl) run from the very same G16 ROM in the browser
+and on the FPGA. All graphics come from a software-generated display list.
+
+| Nova | Carrier |
+| --- | --- |
+| ![Nova active](docs/images/nova.png) | ![Fight against a carrier](docs/images/carrier.png) |
+| **Beacon OS** | **[Orbit BASIC](docs/orbit.md)** |
+| ![Graphical desktop](docs/images/beacon.png) | ![G16 running an interpreted program](docs/images/orbit.png) |
+
+## Take it apart
+
+* **Machine** has a live system bus. Select Display, choose Probe a pixel and
+  click the screen. Follow the object, colour and video lane at that position.
+* **Logic** lets you navigate two-input NAND gates in the CPU and peripherals.
+  Try a sum bit, the carry chain, a RAM latch or a TMDS output. Replay shows
+  the delayed transitions. Select the NAND engine for instruction-by-instruction
+  netlist execution. The instruction engine runs the game at normal speed.
+* **Source** links Glimmer lines to disassembly, with breakpoints. F5 freezes
+  or resumes, F10 steps one instruction and F8 advances to the next page flip.
+* **Memory** opens named variables, work RAM, stacks, program, pattern and sky
+  ROMs and display lists. Trace stored bits replays a RAM word's last write.
+* **Beacon** hosts a launcher, suspended game, guide, RAM monitor and Orbit
+  BASIC interpreter. Type RUN and press Enter inside Orbit to start its example.
+
+## Build from source
+
+Python 3.11 or newer with the standard library suffices for the cartridge,
+emulator, assembler and browser bundle. Run these commands at the repository root.
+
+```sh
+python -m tools.web
+python -m genesis run examples/sum.asm --gates
+python -m genesis compile examples/hello.gl -o build/hello.hex
+python -m genesis dis build/hello.hex
+python -m genesis run software/boot.gl --frames 3 --keys 0,4,6 --png build/flight.png
+```
+
+For the verification suite add Node.js 20+ and OSS CAD Suite. On Windows,
+`powershell -File scripts/setup-cad.ps1` downloads and checks the pinned
+Windows x64 suite under .tools. On other hosts use a suitable installation
+on PATH or set YOSYSHQ_ROOT. Tools include Icarus Verilog, Yosys, nextpnr
+with Himbaechel support and Apicula.
+
+```sh
+python -m tools.verify --route
+python -m tools.pack
+```
+
+The verification build leaves the board untouched. To configure volatile SRAM
+on Windows run `python -m tools.board --load`. For the controller use
+`python -m tools.pad`. See [testing](docs/testing.md) for physical replays
+and the scope of the equivalence checks.
+
+## Inside the project
+
+| Directory | Contents |
+| --- | --- |
+| [genesis](genesis/) | NAND netlists, storage, G16 ISA, emulator, compiler, original artwork and renderers |
+| [rtl](rtl/) | Independently written Verilog CPU, video, memory system, inputs and board integration |
+| [software](software/) | Glimmer firmware, operating environment, interpreter and game |
+| [web](web/) | Browser CPU and NAND engines, display and interactive debugger |
+| [tests](tests/) | Python, Node and Verilog regressions, including deterministic flight recordings |
+| [tools](tools/) | Build, proof, packaging, USB transport and real-board replay |
+
+Genesis uses no imported processor, emulator, operating system or compiler
+implementation. The FPGA maps logic to LUTs, registers and block RAM. The
+clock PLL, DDR serializers, differential buffers and JTAG tap use Gowin
+primitives. The digital simulator models ideal Boolean logic and unit gate
+delays. It does not simulate analogue electrical behaviour.

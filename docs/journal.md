@@ -112,3 +112,34 @@ without registering a proprietary tool licence.
   Replaying from the start of the active line gives the correct disparity.
   Each RAM word remembers its previous contents for latch replay. The event
   timeline has a unit transport delay per NAND, without analogue timing claims.
+
+### Beacon, BASIC and first portable build
+
+* The keyboard could select a desktop item, but the two physical buttons
+  initially only moved the cursor. Accumulate both edges until release.
+  The resulting gesture works with staggered thumbs. A hold through the game
+  menu is ignored until both switches are up. Added a six-digit score with
+  explicit decimal carry and a cap, and stopped a final collision from being
+  overwritten by a same-frame victory.
+* Wrote Orbit BASIC in Glimmer. INPUT carries printable ASCII with a toggling
+  bit, allowing repeated letters. The G16 reads and interprets lines held
+  in work RAM. Added a foreground-only PC keyboard window and verified
+  overlapping bindings. A stale pending bit on a second binding used to hold
+  a released direction. The regression now covers this case.
+* Four densely populated editor lines and a full prompt overflowed the
+  255-object hardware list. Reducing the line count was insufficient. Trading
+  the panel drop shadow for a solid fill and a top rule kept the source readable.
+  The desktop recording peaks at 250 objects including the launcher. The editor
+  now displays the executing line instead of the unoccupied number after it.
+* The packaged 6,850-word build uses 3,333 work words, 2,741 LUT4, 1,445 FF
+  and 39 block RAMs. The routed pixel path passed at 101.34 MHz. Two different
+  initial program images reported the same 0x1616 USERCODE. Added checks of
+  complete bitstream and synthesis input digests at packaging and kept the
+  physical replays as an independent end-to-end test.
+* Reloaded the packaged SRAM bytes and compared 1,000 individual steps plus
+  135 writes. The 617-frame desktop/BASIC run matched over 12,310,204
+  instructions. The 3,180-frame game run matched over 62,068,418 instructions.
+  These are sampled comparisons at frame boundaries in addition to the first
+  1,000 single steps. The game reached wave four with 4,350 points. The
+  owner-confirmed HDMI and physical button check was on the earlier playable
+  build. All later board checks here used the internal probe.

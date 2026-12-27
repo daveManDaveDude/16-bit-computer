@@ -1,0 +1,414 @@
+# Orbit BASIC. A tiny interpreted language resident in the Beacon cartridge.
+# Slots 1..99 hold zero-terminated editable source. One statement per frame.
+const stride = 28
+var listing[2800], edit[29], values[26]
+var ip, loaded, cursor, page, ptr, fault, keycode, current_line
+var waitfor, result, shown, picture, gx, gy, colour
+
+proc seedline(n, s)
+  var dest
+  dest = @listing + n*stride
+  while read(s)
+    poke(dest,read(s))
+    dest = dest+1
+    s = s+1
+  end
+  poke(dest,0)
+end
+
+proc enter_basic()
+  if !loaded
+    loaded = 1
+    page = 1
+    picture = -1
+    seedline(10,"LET X=0")
+    seedline(20,"SHIP 0,X,31")
+    seedline(30,"PRINT X")
+    seedline(40,"LET X=X+2")
+    seedline(50,"IF X<88 THEN 20")
+    seedline(60,"GOTO 10")
+  end
+  keycode = input()
+  cursor = 0
+  edit[0] = 0
+  ip = 0
+  fault = 0
+end
+
+proc blanks()
+  while peek(ptr) = 32
+    ptr = ptr+1
+  end
+  return peek(ptr)
+end
+
+proc match(s)
+  var start
+  blanks()
+  start = ptr
+  while read(s)
+    if read(s) != peek(ptr)
+      ptr = start
+      return 0
+    end
+    s = s+1
+    ptr = ptr+1
+  end
+  return 1
+end
+
+proc integer()
+  var n, ch
+  n = 0
+  ch = blanks()
+  if (ch < 48) | (ch > 57)
+    fault = 1
+  end
+  while (ch >= 48) & (ch <= 57)
+    if ugt(n,6553) | ((n = 6553) & (ch > 53))
+      fault = 1
+      return 0
+    end
+    n = n*10 + ch - 48
+    ptr = ptr+1
+    ch = peek(ptr)
+  end
+  return n
+end
+
+proc atom()
+  var c
+  c = blanks()
+  if (c >= 65) & (c <= 90)
+    ptr = ptr+1
+    return values[c-65]
+  elseif match("@")
+    return pad & 7
+  end
+  return integer()
+end
+
+proc expression()
+  var x, y
+  x = atom()
+  while !fault
+    if match("+")
+      x = x + atom()
+    elseif match("-")
+      x = x - atom()
+    elseif match("*")
+      x = x * atom()
+    elseif match("/")
+      y = atom()
+      if !y
+        fault = 1
+      else
+        x = x / y
+      end
+    elseif match("&")
+      x = x & atom()
+    else
+      break
+    end
+  end
+  return x
+end
+
+proc target()
+  var line
+  line = integer()
+  if (line < 1) | (line > 99)
+    fault = 1
+    return 0
+  end
+  return line
+end
+
+proc execute()
+  var ch, x, y, condition, link, here
+  if waitfor
+    waitfor = waitfor-1
+    return
+  end
+  while ip <= 99
+    ptr = @listing + ip*stride
+    if peek(ptr)
+      break
+    end
+    ip = ip+1
+  end
+  if ip > 99
+    ip = 0
+    return
+  end
+  here = ip
+  current_line = here
+  ip = ip+1
+  if match("LET")
+    ch = blanks()
+    if (ch < 65) | (ch > 90)
+      fault = 1
+    else
+      ptr = ptr+1
+      if match("=")
+        values[ch-65] = expression()
+      else
+        fault = 1
+      end
+    end
+  elseif match("PRINT")
+    result = expression()
+    shown = 1
+  elseif match("IF")
+    x = expression()
+    ch = blanks()
+    if (ch < 60) | (ch > 62)
+      fault = 1
+    else
+      ptr = ptr+1
+      y = expression()
+      condition = ((ch = 60) & ult(x,y)) | ((ch = 61) & (x = y)) | ((ch = 62) & ugt(x,y))
+      if match("THEN")
+        link = target()
+        if condition
+          ip = link
+        end
+      else
+        fault = 1
+      end
+    end
+  elseif match("GOTO")
+    ip = target()
+  elseif match("WAIT")
+    waitfor = expression()
+  elseif match("INK")
+    colour = expression() & 15
+  elseif match("SHIP")
+    picture = expression()
+    if match(",")
+      gx = expression()
+      if match(",")
+        gy = expression()
+        if ugt(picture,63) | ugt(gx,88) | ugt(gy,64)
+          fault = 1
+        end
+      else
+        fault = 1
+      end
+    else
+      fault = 1
+    end
+  elseif match("END")
+    ip = 0
+  else
+    fault = 1
+  end
+  if fault | blanks()
+    fault = here
+    ip = 0
+  end
+end
+
+proc start_basic()
+  var i
+  for i = 0 to 25
+    values[i] = 0
+  end
+  shown = 0
+  picture = -1
+  colour = 1
+  waitfor = 0
+  current_line = 0
+  fault = 0
+  ip = 1
+end
+
+proc submit()
+  var n, i
+  ptr = @edit
+  fault = 0
+  if match("RUN")
+    if blanks()
+      fault = 1
+    else
+      start_basic()
+    end
+  elseif match("NEW")
+    if blanks()
+      fault = 1
+    else
+      for i = 1 to 99
+        listing[i*stride] = 0
+      end
+      page = 1
+      picture = -1
+      shown = 0
+    end
+  elseif match("LIST")
+    page = 1
+    if blanks()
+      n = target()
+      if !fault
+        page = n
+      end
+    end
+  elseif blanks()
+    n = target()
+    if !fault
+      blanks()
+      i = n*stride
+      while peek(ptr)
+        listing[i] = peek(ptr)
+        i = i+1
+        ptr = ptr+1
+      end
+      listing[i] = 0
+      if n < page
+        page = n
+      end
+    end
+  end
+  cursor = 0
+  edit[0] = 0
+end
+
+proc scroll_page(stepdir)
+  var n, lines
+  lines = 0
+  n = page
+  while lines < 4
+    if stepdir < 0
+      n = n-1
+      if n < 1
+        if page = 1
+          n = 99
+        else
+          page = 1
+          return
+        end
+      end
+    end
+    if listing[n*stride]
+      lines = lines+1
+    end
+    if stepdir > 0
+      n = n+1
+      if n > 99
+        page = 1
+        return
+      end
+    elseif n <= 1
+      break
+    end
+  end
+  if stepdir > 0
+    while !listing[n*stride]
+      n = n+1
+      if n > 99
+        n = 1
+        break
+      end
+    end
+  end
+  page = n
+end
+
+proc terminal()
+  var ch, raw
+  navigate()
+  raw = input()
+  ch = 0
+  if raw != keycode
+    keycode = raw
+    ch = raw & 127
+  end
+  if ip
+    if (ch = 13) | ((edge & fire) != 0)
+      ip = 0
+    else
+      execute()
+    end
+  elseif ch = 13
+    submit()
+  elseif ch = 8
+    if cursor
+      cursor = cursor-1
+      edit[cursor] = 0
+    end
+  elseif (ch >= 32) & (ch <= 95) & (cursor < 27)
+    edit[cursor] = ch
+    cursor = cursor+1
+    edit[cursor] = 0
+  elseif edge & fire
+    start_basic()
+  elseif edge & right
+    scroll_page(1)
+  elseif edge & left
+    scroll_page(-1)
+  end
+end
+
+proc typeset(x,y,pen,src)
+  while peek(src)
+    if peek(src) > 32
+      sprite((peek(src) & 63) ^ 96,x,y,pen)
+    end
+    x = x+6
+    src = src+1
+  end
+end
+
+proc console()
+  var n, y, p, k
+  out(257)
+  box(0,0,320,16,ink)
+  text(10,5,mint,"ORBIT BASIC")
+  # Omit the usual drop shadow here. Four full input lines can use 112 slots.
+  box(7,22,186,83,deep)
+  box(7,22,186,1,cyan)
+  y = 35
+  for n = page to 99
+    p = @listing + n*stride
+    if peek(p)
+      k = ice
+      if ip
+        if n = current_line
+          k = gold
+        end
+      end
+      num(14,y,cyan,n,2)
+      typeset(32,y,k,p)
+      y = y+18
+      if y > 92
+        break
+      end
+    end
+  end
+  if (picture >= 0) & (picture <= 63) & (gx >= 0) & (gx <= 88) & (gy >= 0) & (gy <= 64)
+    sprite(picture,204+gx,25+gy,colour)
+  end
+  box(7,111,306,16,deep)
+  if shown
+    num(259,116,white,result,5)
+  end
+  if ip
+    text(245,5,gold,"RUN")
+    num(274,5,gold,current_line,2)
+    text(14,116,ice,"ENTER / BOTH TO STOP")
+  else
+    if fault
+      text(226,5,salmon,"ERROR")
+      num(267,5,salmon,fault,2)
+    else
+      text(249,5,mint,"READY")
+    end
+    text(14,116,ice,"RUN  LIST  NEW  < > PAGE")
+  end
+  box(7,133,306,18,ink)
+  sprite(94,15,139,mint)
+  typeset(28,139,white,@edit)
+  if (frame & 32) = 0
+    span(28+cursor*6,146,5,1,mint)
+  end
+  text(12,161,ice,"ESC DESK    BOTH RUN")
+end

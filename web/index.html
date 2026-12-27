@@ -48,7 +48,7 @@
       <div id="bezel">
         <canvas id="screen" width="320" height="180" tabindex="0" aria-label="Sundiver running on Genesis. Space to launch."></canvas>
         <button id="exitfull" data-icon="unfull" aria-label="Exit full screen"></button>
-        <div id="touch"><button data-key="1" aria-label="Fly left">◀</button><button data-key="2" aria-label="Fly right">▶</button><div class="flex"></div><button data-key="8">Flux</button><button data-key="4">Fire</button></div>
+        <div id="touch"><button data-key="1" aria-label="Fly left">◀</button><button data-key="2" aria-label="Fly right">▶</button><div class="flex"></div><button data-key="32">Desk</button><button data-key="16" aria-label="Pause game">Ⅱ</button><button data-key="8">Flux</button><button data-key="4">Fire</button></div>
       </div>
       <div class="under">
         <div class="keys"><span><kbd data-mask="1">←</kbd><kbd data-mask="2">→</kbd> Move</span>
@@ -126,9 +126,12 @@
   <div class="guide">
   <h3>Sundiver</h3>
   <p>Launch with Space. Hold it to fire. Move with A and D or the arrow keys. Catch a diamond or defeat enemies to fill Flux. Press X for three seconds of protection and a spread shot. Every third wave brings a carrier.</p>
-  <p>P pauses the game. Esc opens Beacon OS. Use left and right to choose an app, then Space to open it. On the board, either button starts auto-fire. Tap both for Flux, hold both to pause.</p>
+  <p>P pauses the game. Esc opens Beacon OS. Use left and right to choose an app, then Space to open it. On the board, either button starts auto-fire. Tap both for Flux, hold both one second to pause or two and a half seconds for Beacon. Tap both to open an app.</p>
+  <h3>Orbit BASIC</h3>
+  <p>In Beacon choose Orbit BASIC. Type RUN and press Enter to run the example. Enter stops it. Arrow keys page the listing. You can edit numbered lines or paste a program after clicking the screen. Esc returns to Beacon.</p>
   <h3>Inspect the computer</h3>
   <p>Pick a component on the system bus. Logic lets you follow any CPU signal to its inputs. Replay shows one unit of delay per NAND. The instruction engine probes adjacent instructions at a rotating point in each frame. The slower NAND engine evaluates every gate on every instruction.</p>
+  <p>Choose Display and Probe a pixel to trace a sprite through the colour mixer. Select TMDS lane to see the encoded output. Memory → Trace stored bits replays the last write to that RAM word.</p>
   <p>Pause the simulator with F5, step with F10, or advance a frame with F8. F opens full screen. M toggles sound effects. The console keeps running while you inspect it.</p>
   </div>
 </dialog>

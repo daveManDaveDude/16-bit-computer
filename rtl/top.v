@@ -68,7 +68,7 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
             case (op)
                 1: begin external_keys <= command[7:0]; ttl <= 24'd8100000; end
                 2: run_mode <= command[2] ? {1'b0,!command[0]} : command[1:0];
-                3: ascii <= command[7:0];
+                3: ascii <= {~ascii[7],command[6:0]};
                 4: begin inspect <= command[11:0]; view <= 2; end
                 5: view <= command[1:0];
             endcase

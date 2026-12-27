@@ -3,7 +3,7 @@ import argparse
 from contextlib import contextmanager
 import time
 
-from .tang import Link, Tap, read_fs
+from .tang import Link, Tap
 from .fpga import BUILD
 
 
@@ -47,6 +47,14 @@ class Board:
 
     def keys(self, mask):
         self.scan(0x1000 | (mask & 255))
+
+    def character(self, code):
+        self.scan(0x3000 | (code & 127))
+
+    def ports(self):
+        pins, controls, keys, event, port, flags, ticks = self.ask(0x5003)
+        return dict(locked=bool(pins&4), controls=controls, keys=keys, event=event>>8,
+                    effect=event&255, port=port, errors=flags>>13, ticks=ticks)
 
     def control(self, mode):
         self.scan(0x2000 | mode)

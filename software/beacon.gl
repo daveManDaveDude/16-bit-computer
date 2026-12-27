@@ -1,7 +1,28 @@
 # Beacon OS. The foreground task owns the display list until its next SHOW.
-var task, choice, saved, address
+var task, choice, saved, address, nav, wait_up
+
+# Buttons never land on precisely the same tick. Commit desk gestures on
+# release, so a slightly staggered two-button click never moves the cursor.
+proc navigate()
+  if pad & board
+    if !wait_up
+      nav = nav | (pad & 3)
+    end
+    edge = 0
+  else
+    wait_up = 0
+    if nav
+      edge = nav
+      if nav = 3
+        edge = fire
+      end
+      nav = 0
+    end
+  end
+end
 
 proc dispatch()
+  navigate()
   if task = 2
     if edge & fire
       if choice = 0
@@ -16,14 +37,17 @@ proc dispatch()
         task = 3
       elseif choice = 2
         task = 4
+      elseif choice = 3
+        task = 5
+        enter_basic()
       else
         task = 0
         saved = 0
       end
     elseif edge & left
-      choice = (choice-1) & 3
+      choice = (choice+4) % 5
     elseif edge & right
-      choice = (choice+1) & 3
+      choice = (choice+1) % 5
     end
   elseif task = 4
     if edge & left
@@ -65,24 +89,25 @@ proc desktop()
   out(0)
   topbar()
   if task = 2
-    panel(34,37,130,111,mint)
-    text(46,47,mint,"APPLICATIONS")
-    span(46,61,104,1,steel)
+    panel(34,30,130,119,mint)
+    text(46,39,mint,"APPLICATIONS")
+    span(46,53,104,1,steel)
     if saved
-      option(70,0,1,"RESUME FLIGHT")
+      option(60,0,1,"RESUME FLIGHT")
     else
-      option(70,0,1,"SUNDIVER")
+      option(60,0,1,"SUNDIVER")
     end
-    option(88,1,1,"FIELD GUIDE")
-    option(106,2,1,"RAM MONITOR")
-    option(124,3,1,"TITLE SCREEN")
+    option(78,1,1,"FIELD GUIDE")
+    option(96,2,1,"RAM MONITOR")
+    option(114,3,1,"ORBIT BASIC")
+    option(132,4,1,"TITLE SCREEN")
     panel(184,89,104,59,orange)
     sprite(28,193,96,7)
     text(215,97,gold,"RECORD")
-    num(215,112,white,best,5)
+    points(210,112,white,best_hi,best)
     text(195,131,mist,"8 KB WORK RAM")
-    span(38,160,126,8,ink)
-    text(41,160,ice,"< > MOVE   FIRE OPEN")
+    box(35,160,174,10,ink)
+    text(41,161,ice,"< > MOVE   FIRE / BOTH OPEN")
   elseif task = 3
     panel(44,30,232,132,gold)
     text(58,40,gold,"SUNDIVER / FIELD GUIDE")

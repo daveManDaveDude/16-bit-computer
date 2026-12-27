@@ -1,5 +1,7 @@
 """Build Genesis with OSS CAD Suite. Run from the checkout or any other path."""
 import argparse
+import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -51,6 +53,13 @@ def build(name, seed=2):
     else:
         files += ["cpu", "display", "system", "top"]
     sources = " ".join("rtl/" + f + ".v" for f in files)
+    inputs = sources.split()+["rtl/timing.sdc","rtl/tang.cst"]
+    if name!="bars":
+        inputs += ["build/"+f+".hex" for f in ("program","tiles","raster","sky","pens")]
+        inputs.append("build/config.vh")
+    def sha(path):
+        return hashlib.sha256((ROOT/path).read_bytes()).hexdigest()
+    hashes = {path:sha(path) for path in inputs}
     run(["yosys", "-p", f"read_verilog -sv {sources}; synth_gowin -top top -json {out}.json"],
         name + "-synth.log")
     run(["nextpnr-himbaechel", "--json", out + ".json", "--write", out + "-routed.json",
@@ -60,6 +69,11 @@ def build(name, seed=2):
          "--report", out + "-timing.json"], name + "-route.log")
     run(["gowin_pack", "-d", "GW2A-18C", "-o", out + ".fs", out + "-routed.json"],
         name + "-pack.log")
+    if name=="genesis":
+        if any(sha(path)!=before for path,before in hashes.items()):
+            raise RuntimeError("Inputs changed during the build. Rebuild before programming.")
+        report = dict(seed=seed, inputs=hashes, bitstream=sha(out+".fs"))
+        (BUILD/"board.json").write_text(json.dumps(report,indent=2)+"\n",encoding="ascii")
     print(ROOT / (out + ".fs"))
 
 

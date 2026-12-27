@@ -56,8 +56,8 @@ proc status()
   var i, w, c
   box(0,0,320,17,ink)
   box(0,17,320,1,navy)
-  text(9,6,mint,"PTS")
-  num(32,6,white,score,5)
+  text(7,6,mint,"PTS")
+  points(29,6,white,score_hi,score)
   if chain > 1
     text(68,6,gold,"X")
     num(74,6,gold,chain,1)
@@ -195,7 +195,7 @@ proc scene()
     panel(85,61,150,60,salmon)
     text(124,70,salmon,"SIGNAL LOST")
     text(119,86,mist,"BEST")
-    num(154,86,white,best,5)
+    points(152,86,white,best_hi,best)
     if !timer
       text(116,103,gold,"FIRE TO RETRY")
     end

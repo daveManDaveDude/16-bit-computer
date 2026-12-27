@@ -22,11 +22,12 @@ const gold = 13
 const lilac = 14
 const lime = 15
 var pad, edge, released, oldpad, auto, frame, both, hold
-var random, best
+var random, best, best_hi
 
 proc boot()
   random = 1527
   best = 0
+  best_hi = 0
   oldpad = 0
   hold = 0
   auto = 0
@@ -137,6 +138,11 @@ proc hex4(sx, sy, colour, n)
     sprite(80 + d, sx, sy, colour)
     sx = sx + 6
   end
+end
+
+proc points(sx, sy, colour, hi, lo)
+  num(sx,sy,colour,hi,2)
+  num(sx+12,sy,colour,lo,4)
 end
 
 proc triangle(n, mask)

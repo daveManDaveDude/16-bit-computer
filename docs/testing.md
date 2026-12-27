@@ -1,0 +1,77 @@
+# Verification and reproduction
+
+Run commands from the checkout root. The suite assumes Python 3.11+, Node
+20+ and an OSS CAD Suite containing Icarus Verilog, Yosys, nextpnr with
+Himbaechel and gowin_pack. The pinned Windows download script verifies its
+archive digest. Other platforms can use a native suite via PATH or YOSYSHQ_ROOT.
+
+```sh
+python -m tools.verify
+python -m tools.fpga genesis --seed 2
+python -m tools.pack
+```
+
+The first two steps can also be run as `python -m tools.verify --route`.
+The suite does not program a connected board. The package command checks
+every synthesis input against the manifest created by that build and compares
+the simulator ROM with the hardware initialization words. It reads back
+every compressed member. Use `python -m tools.gallery` to render captured
+frames from the recordings and `python -m tools.serve` for local development
+on 127.0.0.1 port 7616. The game needs no server when bundled.
+
+## What agrees
+
+| Test | Check |
+| --- | --- |
+| [Core](../tests/test_core.py) | Directed and seeded programs plus boot, launch and a third frame of the compiled game run through the Python ISA, NAND circuit and Icarus RTL. Compare every retirement, address and relevant effect including stalled SHOW. |
+| [Storage](../tests/test_cells.py) | Truth tables, non-overlapping phases, unit-delay feedback, all 4096 RAM addresses, raster boundaries and button debounce. |
+| [Compiler](../tests/test_glimmer.py) | Calls, array access, recursion, flow control, unsigned arithmetic, edge cases and diagnostics. |
+| [Video](../tests/test_video.py) | Compare all 57,600 logical samples from the NAND and reference renderers, then 921,600 active RTL pixels per frame for two scenes. Validate sync timing, clipping, mirroring, doubling and scan digest. |
+| [Link](../tests/test_links.py) | Decode all 65,536 ordered byte pairs, check control codes, running bias and NAND symbols against RTL. Exercise all UART bytes and framing faults. |
+| [Workbench](../tests/simulator.js) | Compare JS gate and instruction execution, RAM, stacks, live probes, delayed events and breakpoint handling. |
+| [Desktop](../tests/desktop.js) | Feed staggered button gestures and keyboard characters. Verify task changes, a suspended game, BASIC programs, diagnostics, editing and worst-case display list length. |
+| [Game](../tests/gameplay.js) | A deterministic pilot reads the same state as the debugger. Only key masks change the game. Clear the first carrier and measure objects, instruction load and bonuses. |
+
+## Formal boundary
+
+`python -m tools.prove` generates a Verilog comparison circuit from the NAND
+netlist. It instantiates the independently written G16 RTL and asks Yosys
+SAT for a counterexample across one enabled, accepted phase-2 retirement
+of a nonhalted processor. Register values, instruction bits, operands and
+memory responses are arbitrary two-state inputs. It checks next PC, A, X,
+SP, RP, halt and the address and effect signals.
+
+That result does not prove the memories or their initial contents, the fetch
+pipeline, stalled swaps, the PLL, asynchronous electrical timing or the game
+as a whole. Sequential tests and measurements exercise those other paths.
+The browser draws a bounded neighbourhood of a selected gate with feedback
+shown as repeated wire IDs. One delay unit is a simulation convention.
+Dedicated FPGA resources such as the PLL and OSER10 are physical primitives.
+
+## Physical tests
+
+**These commands reset the game.** Close the FPGA Controller first. Use an
+idle Tang Nano 20K and the normal Windows D2XX driver. The full verification
+build creates the two JSON traces. Then run the following command to load
+the matching SRAM image and perform all device checks.
+
+```sh
+python -m tools.device_test --load
+```
+
+The test first compares 1,000 individual retirements and each RAM write
+against the Python CPU. It then drives the desktop and game traces over
+the Gowin user scan register. Each frame checks PC, registers, stack
+pointers, next instruction, retirement counts, input, object count, error
+flags and rolling display-list hash. It also samples named RAM locations.
+A completed RGB565 scan hash follows one refresh later. A delayed PC read
+may see the same page a second time. The last page is checked explicitly.
+These 16-bit hashes are compact diagnostics and can collide. The RTL pixel
+tests compare values directly.
+
+Other entry points include `python -m tools.board` for read-only status,
+`python -m tools.replay --desktop` and `python -m tools.replay` for individual
+recordings on a loaded board at the title. Each scripted replay resets back
+to the title in a finally block. USB and on-board buttons are combined, so
+avoid pressing the buttons during a recording. The [engineering journal](journal.md)
+records physical results and failures seen during development.

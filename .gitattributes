@@ -3,3 +3,4 @@
 *.png binary
 *.fs binary
 *.bin binary
+*.zip binary

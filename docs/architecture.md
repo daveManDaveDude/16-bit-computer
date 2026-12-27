@@ -1,0 +1,124 @@
+# G16 hardware reference
+
+## Machine model
+
+The G16 counts **words**. PC is 14 bits. A and X are 16 bits. SP and RP
+are five-bit next-free pointers into independent 32-entry operand and
+return stacks. Arithmetic wraps. Binary operators pop the left operand
+and use A as the right. Comparisons produce exactly 0 or 1 in A. There
+are no flags or interrupts. Branches observe A. All pointers wrap at their
+width. Code must balance stack use. A soft reset zeros the pointers, so
+old slots are unreachable to well-formed programs.
+
+The physical ROM is sized to the next power of two. Reads beyond it within
+the 16K-word space produce HALT. Work RAM is 4,096 words. Boot scrubs RAM
+before the first fetch. The FPGA fetches, selects a synchronous operand and
+retires on three 27 MHz clocks. SHOW can stretch retirement until the video
+mailbox acknowledges. This gives at most 150,000 ordinary instructions per
+60 Hz frame. KEYS captures at the preceding swap. TICKS counts swaps, not
+free-running video refreshes.
+
+## Instruction encoding
+
+Numbers in the first column are hexadecimal. The assembler accepts labels,
+decimal, hex, binary and signed constants. A semicolon in assembly starts a
+comment. JZ operands denote absolute destinations in assembly. The encoder
+converts them to relative offsets from the following word.
+
+| Encoding | Mnemonic | Effect |
+| --- | --- | --- |
+| 1nnn | LDI | A ← zero-extended n |
+| 2nnn / 3nnn | LD / ST | Load A from RAM[n] or store A there |
+| 4nnn / 5nnn | LDX / STX | As above, address (X+n) modulo 4096 |
+| 6nnn | ADDI | Add signed 12-bit n to A |
+| 7nnn | JZ | Add signed n to next PC if A is zero |
+| 8xxx–Bxxx | JMP | PC ← low 14 bits |
+| Cxxx–Fxxx | CALL | Push next PC onto return stack, then jump |
+| 0000 / 0001 / 0002 | NOP / HALT / SHOW | No effect, stop, or present the back page |
+| 0003 / 0004 | PUSH / POP | Push A, or pop into A |
+| 0005 / 0006 / 0007 | TAX / TXA / RET | X ← A, A ← X, or pop PC from return stack |
+| 0008–000A | NEG INV NOT | Negate, complement, or test A for zero |
+| 000B / 000C | KEYS / TICKS | Load input mask or frame counter |
+| 000D | READ | A ← ROM[A mod 16384] |
+| 000E / 000F | PUT / SFX | Append A to the display list or send an effect code |
+| 0010–0014 | ADD SUB AND OR XOR | Binary arithmetic or bitwise logic |
+| 0015 / 0016 | SHL / SHR | Logical shift left or right by low four bits of A |
+| 0017–001C | EQ NE LT LE GT GE | Equality and signed relations |
+| 001D / 001E / 001F | ULT / UGT / SAR | Unsigned relations or arithmetic right shift |
+| 0020 | LIT | A ← following word, consumes two words |
+| 0021 / 0022 | INPUT / OUT | Read auxiliary word or latch A on output port |
+| 0023–0025 | JMPA INCX DECX | Jump through A, increment X or decrement X |
+
+Reserved system words retire as NOP. HALT leaves PC on the next word.
+The G16 has no privileged mode. Beacon is a small cooperative operating
+environment with a firmware ABI. Apps share one address space and yield by
+publishing a display list. Switching tasks preserves the suspended game's data.
+
+## Vesper graphics
+
+The CPU issues two PUTs per object, followed by SHOW. The hardware draws at
+most 255 objects, in list order. Later nontransparent pixels win. X positions
+wrap modulo 512 and Y modulo 256. The visible area is 320 × 180, so negative
+positions clip at the top and left. An odd or oversized list sets a sticky
+producer error. A late scanline sets a separate overrun flag.
+
+| Bits | First word | Second word |
+| --- | --- | --- |
+| 0–7 | Low eight X bits | Y |
+| 8 | High X bit | Low ink bit |
+| 9–11 | Low tile bits | Remaining ink bits |
+| 12–14 | Next tile bits | Flip X, flip Y, double both axes |
+| 15 | High tile bit | Solid span selector |
+
+Tiles 0–63 are 16 × 16, with 4-bit pixels and a palette bank in ink.
+Tiles 64–127 are 8 × 8 single-colour glyphs. A zero texel is transparent.
+A span repurposes the seven tile bits as width minus one, and the three
+flip/scale bits as height minus one. Spans and glyphs use a direct 4-bit pen.
+Pen zero is transparent. Background pixels use a separate 4-bit sky ROM
+with a fresh 16-pen palette every four logical rows. Colours are RGB565.
+OUT bit 0 halves background intensity and bit 1 swaps red and blue.
+Bit 8 advertises the Orbit terminal to the host.
+
+The FPGA draws the next logical line while scanning the current one four
+times. A pair of line buffers and a two-page command mailbox avoid a large
+framebuffer. The display takes ownership only at the start of vertical
+blank. Producer and consumer hold page data stable across a two-stage
+request/acknowledgement synchronizer. Each new logical line has 6,600
+pixel clocks for clearing, fetching and drawing objects.
+
+## Input and debug port
+
+KEYS bits 0–6 mean left, right, fire, Flux, pause, desk and physical-button
+mode. Two synchronized user buttons are debounced for 65,536 oscillator
+cycles. The host can OR in a key mask over ER1. INPUT carries a seven-bit
+character with a toggling strobe in bit 7 so repeated letters are distinct.
+SFX values 1–8 denote blaster, shield, explosion, damage, wave, Nova,
+pickup and game over. The browser synthesizes short effects. FPGA status
+exposes the latest event and an eight-bit event count.
+
+The 128-bit user scan returns a 0x4716 signature and seven little-endian
+16-bit fields. A request selects the next coherent snapshot. The host
+sends a following no-op scan to collect it. High command nibble 1 drives
+keys, 2 controls execution, 3 writes a character, 4 reads a RAM word, and
+5 selects register, video, RAM or port status. See [board.py](../tools/board.py)
+and [top.v](../rtl/top.v). The CPU stops in phase 2 with its next instruction
+ready. A frame step stops after a complete swap. The pixel clock continues
+refreshing the current page while execution is frozen.
+
+## Board and reference material
+
+The 27 MHz input is pin 4. The PLL multiplies by 55/4 to 371.25 MHz.
+CLKDIV produces a 74.25 MHz pixel clock. OSER10 and differential output
+buffers serialize one ten-bit symbol per lane per pixel, least significant
+bit first. Timing is 1650 × 750 total with 1280 × 720 active, positive H sync
+at 1390–1429 and V sync at 725–729. See the [constraints](../rtl/tang.cst)
+and [clock and serializer wiring](../rtl/phy.v).
+
+Board and protocol references used during bring-up include the
+[Sipeed board description](https://wiki.sipeed.com/hardware/en/tang/tang-nano-20k/nano-20k.html),
+[Sipeed HDMI pins](https://github.com/sipeed/TangNano-20K-example/blob/main/hdmi/src/hdmi.cst),
+[Sipeed UART pins](https://github.com/sipeed/TangNano-20K-example/blob/main/uart/src/top.cst),
+[FTDI MPSSE command reference](https://ftdichip.com/wp-content/uploads/2020/08/AN_108_Command_Processor_for_MPSSE_and_MCU_Host_Bus_Emulation_Modes.pdf)
+and [Gowin programming sequence in openFPGALoader](https://github.com/trabucayre/openFPGALoader/blob/master/src/gowin.cpp).
+The project uses [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build)
+and [Apicula](https://github.com/YosysHQ/apicula) as development tools.

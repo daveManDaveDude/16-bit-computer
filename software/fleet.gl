@@ -5,7 +5,7 @@ const ships = 36
 const shots = 8
 const bombs = 7
 const ground = 155
-var score, wave, lives, chain, chain_time, charge, boost, invincible
+var score, wave, lives, chain, chain_time, charge, boost, invincible, score_hi
 var pilot, speed, cooldown, age, state, timer, paused, shield[3]
 var hull[ships], ex[ships], ey[ships], kind[ships], hit[ships], alive
 var ox, oy, drift, march, fire_at, dive_at, diver, direction
@@ -99,6 +99,7 @@ end
 
 proc launch()
   score = 0
+  score_hi = 0
   lives = 3
   wave = 1
   pilot = 160
@@ -127,17 +128,30 @@ proc lose()
   end
 end
 
-proc award(points)
+proc credit(value)
+  score = score + value
+  if score >= 10000
+    if score_hi = 99
+      score = 9999
+    else
+      score_hi = score_hi + 1
+      score = score - 10000
+    end
+  end
+  if (score_hi > best_hi) | ((score_hi = best_hi) & (score > best))
+    best = score
+    best_hi = score_hi
+  end
+end
+
+proc award(value)
   if (chain_time > 0) & (chain < 5)
     chain = chain + 1
   elseif chain_time = 0
     chain = 1
   end
   chain_time = 90
-  score = score + points*chain
-  if ugt(score, best)
-    best = score
-  end
+  credit(value*chain)
   if charge < 10
     charge = charge + 1
   end

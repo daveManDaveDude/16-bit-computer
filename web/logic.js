@@ -178,6 +178,8 @@ class LogicView {
                 this.base=p.before;this.events=p.events;this.note=p.note;
             }
             this.input("delay").max=this.events.length;
+            this.input("pulse").disabled=!this.events.length;
+            this.input("delay").disabled=!this.events.length;
             this.seek(this.events.length);
         }
     }
@@ -193,7 +195,7 @@ class LogicView {
         for(let i=0;i<t;i++) for(const w of this.events[i])this.values[w]^=1;
         this.justChanged=new Set(this.events[t-1]||[]);
         this.input("delay").value=t;
-        this.input("delayTxt").textContent=t+" / "+this.events.length+" τ";
+        this.input("delayTxt").textContent=this.events.length?t+" / "+this.events.length+" τ":"Steady";
         this.renderInfo();this.draw();
     }
     renderInfo() {

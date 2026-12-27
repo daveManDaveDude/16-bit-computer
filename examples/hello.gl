@@ -1,0 +1,15 @@
+# This program needs no BIOS. PUT sends one pair for each sprite.
+proc main()
+  var x
+  x = 152
+  while 1
+    if keys() & 1
+      x = x-2
+    elseif keys() & 2
+      x = x+2
+    end
+    put((((ticks()>>2)&1)<<9) | (x & 511))
+    put((1<<8) | 80)
+    show()
+  end
+end

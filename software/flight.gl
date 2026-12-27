@@ -129,6 +129,9 @@ proc advance()
   end
   steer()
   sweep()
+  if lives = 0
+    return
+  end
   if (age = 480) & !flagship
     courier = 8
   end
@@ -158,10 +161,7 @@ proc advance()
     state = 3
     timer = 120
     silence()
-    score = score + 100
-    if ugt(score, best)
-      best = score
-    end
+    credit(100)
     if flagship & (lives < 5)
       lives = lives + 1
     end

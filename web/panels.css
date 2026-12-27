@@ -114,8 +114,10 @@ dialog::backdrop{background:#05070bb5;backdrop-filter:blur(4px)}
   .timeline{padding:8px;gap:6px}
   .timeline output{width:66px}
 }
-@media (pointer:coarse){
+@media (pointer:coarse),(max-width:600px){
   #touch{display:flex;gap:7px;padding:7px;width:100%;touch-action:none}
+  #touch button{padding:9px 2px;flex:1;min-width:0}
+  #touch .flex{display:none}
   #bezel{flex-direction:column}
   #bezel:fullscreen #touch,#bezel.theater #touch{position:absolute;bottom:0;left:0}
 }

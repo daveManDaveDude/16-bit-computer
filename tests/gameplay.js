@@ -22,7 +22,7 @@ function witness(sim, display, k) {
 }
 function play(limit=18000) {
     const sim=new G16.Computer(cart,net);
-    const display=new G16.Display(cart.art), trace=[];
+    const display=new G16.Display(cart.art), trace=[],gallery={};
     const value=(name,i=0)=>sim.ram[cart.symbols[name][0]+i];
     let wave=0, maxCost=0,maxObjects=0, score=0, boosts=0, longest=0;
     const inputs=[];
@@ -49,6 +49,10 @@ function play(limit=18000) {
         inputs.push(k);
         sim.frame(k);
         trace.push(witness(sim,display,k));
+        if(n===0)gallery.title=[sim.mode,sim.front];
+        if(n===300)gallery.game=[sim.mode,sim.front];
+        if(value("boost")===150&&!gallery.nova)gallery.nova=[sim.mode,sim.front];
+        if(value("wave")===3&&value("age")===135)gallery.carrier=[sim.mode,sim.front];
         assert(!sim.halted);
         assert.equal(sim.sp,0);
         assert.equal(sim.rp,1);
@@ -70,6 +74,7 @@ function play(limit=18000) {
     assert(maxCost<150000 && maxObjects<255);
     fs.writeFileSync("build/flight.bin",Uint8Array.from(inputs));
     fs.writeFileSync("build/flight.json",JSON.stringify(trace));
+    fs.writeFileSync("build/scenes.json",JSON.stringify(gallery));
     return inputs;
 }
 if(require.main===module) play();

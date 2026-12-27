@@ -25,6 +25,8 @@ def replay(board, trace):
         for i, row in enumerate(trace):
             n = i + 1
             upcoming = trace[n]["k"] if n < len(trace) else 0
+            if row.get("ch"):
+                board.character(row["ch"])
             cpu = board.frame(upcoming)
             compare(n, row["cpu"], cpu)
             video = board.video()
@@ -53,10 +55,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--limit", type=int, help="stop after this many frames")
     ap.add_argument("--serial")
+    ap.add_argument("--desktop", action="store_true", help="run the Beacon and BASIC recording")
     ap.add_argument("--load", action="store_true", help="load build/genesis.fs in SRAM first")
     args = ap.parse_args()
     manifest = json.loads((BUILD/"game.json").read_text(encoding="utf-8"))
-    trace = json.loads((BUILD/"flight.json").read_text(encoding="utf-8"))
+    path = "desktop.json" if args.desktop else "flight.json"
+    trace = json.loads((BUILD/path).read_text(encoding="utf-8"))
     with connect(args.serial, BUILD/"genesis.fs" if args.load else None) as board:
         if not args.load and board.read(manifest["symbols"]["task"][0]) != 0:
             raise RuntimeError("Return to the title before running a replay. It resets the game.")

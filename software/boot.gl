@@ -2,6 +2,7 @@
 include "bios.gl"
 include "sundiver.gl"
 include "beacon.gl"
+include "orbit.gl"
 
 proc main()
   boot()
@@ -10,6 +11,8 @@ proc main()
   while 1
     sample()
     if edge & menu
+      nav = 0
+      wait_up = 1
       if task = 2
         task = 0
       else
@@ -27,6 +30,8 @@ proc main()
       end
     elseif task = 1
       update()
+    elseif task = 5
+      terminal()
     else
       dispatch()
     end
@@ -34,6 +39,8 @@ proc main()
       title()
     elseif task = 1
       scene()
+    elseif task = 5
+      console()
     else
       desktop()
     end
