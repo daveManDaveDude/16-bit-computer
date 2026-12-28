@@ -833,3 +833,29 @@ without registering a proprietary tool licence.
   and active-copy writes each gave a failing command in the monitor.
   Rehearsed a 650B to 55D9 installation and rollback with all eight
   simulated files present. The full 8 MiB matched after each step.
+* The 55D9 SRAM picture was steady on HDMI 2. With the desktop idle,
+  the board still returned all six expected HDMI signatures and all four
+  original documents after more than 20 minutes without a PC launcher.
+  The fresh release passed 97 Python tests and the separate logic tests.
+* Installed 55D9 after two matching 8 MiB reads and a fresh 650B backup.
+  The saved preferences and Sum.gl were both at generation 2 in copy B.
+  The disc already matched, so installation changed only 219 boot sectors.
+  Every byte verified. The board reported DONE and USERCODE 55D9 on its
+  own restart. The desktop, four files and HDMI signatures matched again.
+  Using this backup in the simulated programmer, a complete installation
+  and boot-only rollback also reproduced every byte.
+  Exported all four files and preferences from the physical backup to
+  a temporary PC disc and reopened it without touching the PC project.
+* After disconnecting and reconnecting USB power, HDMI 2 showed the
+  steady lighthouse desktop with Flash on the dock before a launcher
+  was open. The four files, settings and all six HDMI signatures
+  matched on the cold boot too. Started Keyboard and Mouse.cmd alone.
+  The window identified the local disc and released the JTAG channel.
+  With UART input running, a second connection could read all four
+  documents twice without stopping the desktop. The PC folder was intact.
+* The HDMI 2 check confirmed pointer motion and 02026 from Sum.gl.
+  A later debugger read found the first document active and no compiler
+  report, so I repeated the test through the real Tk click and F5 bindings
+  on the cold-started board. The click selected slot 2. Forge read 18
+  tokens, produced all five expected words and returned 02026. No UART
+  reports were rejected. Reconnecting the input window kept Beacon running.

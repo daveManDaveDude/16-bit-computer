@@ -415,3 +415,16 @@ prompt. Running **Keyboard and Mouse.cmd** alone mounted all five system
 images and the PC folder, and the TV showed a steady desktop with a
 working pointer. Restoring the saved D863 backup after installing 650B
 was tested in simulation only. All 8 MiB matched the original.
+
+The physical 55D9 installation used an already staged system disc.
+The installer changed 219 boot sectors and verified all 8 MiB, including
+the saved document and preferences. Automatic restart reported DONE
+and USERCODE 55D9. All six idle HDMI signatures, the initial picture
+digest, four documents and preferences matched without a PC mount.
+After a physical power cycle, the TV showed the steady lighthouse
+desktop with **Flash** before opening a PC launcher. The same idle
+checks passed. **Keyboard and Mouse.cmd** started in input-only mode.
+The saved files were independently readable with the input window open.
+Moving the pointer and running Sum.gl with F5 on HDMI 2 returned 02026.
+A repeat through the Tk bindings and physical UART also returned 02026.
+The five program words read from SDRAM matched the reference compiler.
