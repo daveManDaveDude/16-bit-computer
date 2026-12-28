@@ -5,6 +5,14 @@ four-digit hexadecimal codes identify the builds in this release. Each
 is a 16-bit checksum that the FPGA reports as USERCODE. The installer
 also checks the full bitstream against its SHA-256 manifest.
 
+## Beacon with D16 in the dock · EDFB
+
+The [resident upgrade](dock.md) adds D16 to an existing 55D9 local
+desktop. Select it in the dock or press **F4**, then use **F12** to
+return. The PC supplies the mouse and keyboard through the same window.
+Use **Resident D16.cmd** for setup only. The installer keeps the 55D9
+disc and your saved documents available for a boot-area rollback.
+
 ## Standalone Beacon 2 · 55D9
 
 **The desktop opens as soon as the Tang finishes starting.** No PC loader
@@ -56,6 +64,7 @@ terminals and other programming tools first.
 | Compile or change cartridges | **Load FPGA.cmd** | Keeps the current startup image |
 | Copy the entire boot chip | **Back Up Flash.cmd** | Reads twice and restarts the board |
 | Boot into the desktop without the PC | **Flash Standalone Beacon.cmd** | Installs 55D9 and its system disc after confirmation |
+| Add D16 to a 55D9 desktop | **Resident D16.cmd** | Stages two new volumes and offers a separate startup installation |
 | Start at the Beacon system disc prompt | **Flash Beacon.cmd** | Installs the desktop image after confirmation |
 | Make the game start automatically | **Flash Startup.cmd** | Installs the TV image after confirmation |
 | Go back to a saved image | **Restore Startup.cmd** | Replaces the startup stream after confirmation |

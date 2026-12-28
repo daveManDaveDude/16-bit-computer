@@ -5,6 +5,10 @@ and let the memory check and disc transfer finish. No PC program, SD card
 or network connection is needed for startup. The word **Flash** in the
 lower right identifies the local disc. There is no PC clock in this mode.
 
+The [D16 upgrade](dock.md) puts the extended desktop and the cartridge
+after the last pair of file records. Both desktops use the same files
+and preferences. If your dock already includes D16, skip installation.
+
 ## Use it
 
 1. For a new installation, read the [startup guide](startup.md), then use

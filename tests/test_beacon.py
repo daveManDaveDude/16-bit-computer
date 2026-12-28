@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from tools import board, desk, beacon, beacon_test, fpga, tang
 from tools.beacon import BLOCK, META, Desktop, Response, recover
@@ -61,11 +61,27 @@ class UsbTests(unittest.TestCase):
                 tang.usb_pair(timeout=0)
             driver.return_value.FT_OpenEx.assert_not_called()
 
+    def test_input_channel_can_be_used_without_the_programmer(self):
+        other=(2,0x04036010,b"otherB",b"USB Debugger B")
+        with patch.object(tang,"driver") as driver,patch.object(tang,"device_list") as channels:
+            for devices in ([self.b],[self.hidden,self.b],[(3,*self.a[1:]),self.b]):
+                channels.return_value=devices
+                self.assertEqual(tang.usb_uart(timeout=0),"desk")
+            channels.return_value=[self.b,other]
+            with self.assertRaisesRegex(OSError,"Connect just one"):
+                tang.usb_uart(timeout=0)
+            self.assertEqual(tang.usb_uart("other",timeout=0),"other")
+            channels.return_value=[self.a,(3,*self.b[1:])]
+            with self.assertRaisesRegex(OSError,"in use"):
+                tang.usb_uart(timeout=0)
+            driver.return_value.FT_OpenEx.assert_not_called()
+
     def test_input_launcher_mounts_beacon_without_reloading_sram(self):
         for args,folder,check in (([],beacon.DEFAULT,False),(["--folder","Projects"],"Projects",False),
                                   (["--check"],beacon.DEFAULT,True)):
             with self.subTest(args=args),patch("sys.argv",["desk",*args]), \
-                    patch.object(desk,"usb_pair",return_value="paired") as pair, \
+                    patch.object(desk,"usb_uart",return_value="paired") as pair, \
+                    patch("dock.controls.attach",return_value=False), \
                     patch.object(desk,"connect") as connect,patch.object(beacon,"control") as control:
                 probe=connect.return_value.__enter__.return_value
                 probe.ask.return_value=[0]*5+[0x4702,0x534c]
@@ -76,7 +92,7 @@ class UsbTests(unittest.TestCase):
 
     def test_input_launcher_rejects_busy_usb_before_probing(self):
         with patch("sys.argv",["desk"]),patch.object(desk,"connect") as connect, \
-                patch.object(desk,"usb_pair",side_effect=OSError("Debugger B in use")):
+                patch.object(desk,"usb_uart",side_effect=OSError("Debugger B in use")):
             with self.assertRaisesRegex(SystemExit,"Debugger B in use"):
                 desk.main()
             connect.assert_not_called()
@@ -406,7 +422,7 @@ class RecoveryTests(unittest.TestCase):
                 client.editor_copy()
 
     def test_recovery_never_replaces_an_existing_file(self):
-        with TemporaryDirectory() as tmp,patch("tools.beacon.connect",return_value=nullcontext(None)), \
+        with TemporaryDirectory() as tmp,patch("tools.beacon.connect",return_value=nullcontext(MagicMock())), \
                 patch("tools.beacon.Desktop") as desk_client,patch("tools.beacon.time.strftime",return_value="test"):
             folder=Path(tmp)
             old=folder/"test.txt"

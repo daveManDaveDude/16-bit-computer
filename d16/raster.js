@@ -9,7 +9,9 @@ const texBase=0x200000, flatBase=0x180000;
 const sky=Int16Array.from({length:320},(_,i)=>Math.round(Math.atan((i-159.5)/160)*1024/(Math.PI*2)));
 const rec=Int32Array.from({length:148},(_,i)=>Math.round(81920/Math.abs(147-2*i)));
 class Raster {
-    constructor(bytes){
+    constructor(bytes,fine=false){
+        this.fine=fine;
+        this.order=new Uint32Array(64);
         this.bytes=bytes;
         this.mem=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.length>>1);
         this.r=new Int32Array(32);
@@ -53,7 +55,7 @@ class Raster {
         }
     }
     ray(x,y,rx,ry,query){
-        const v=this.geometry, depth=this.depth,u=this.u,ids=this.ids;
+        const v=this.geometry, depth=this.depth,u=this.u,ids=this.ids,order=this.order;
         const n=query?this.r[1]:this.count;
         this.scanned+=n;
         let used=0,limit=32767;
@@ -68,15 +70,22 @@ class Raster {
             const d=Math.abs(a-b);
             if(query && Math.abs(num)>d)continue;
             this.divisions++;
-            const t=Math.floor(Math.abs(num)*8192/d);
+            // The resident painter keeps sixteen more bits just for
+            // ordering. Projected heights and G16 queries keep the
+            // original integer distance and texture coordinate.
+            const distance=Math.abs(num)*8192/d;
+            const t=Math.floor(distance);
+            const key=this.fine&&!query?Math.floor(distance*65536):t;
             if(t>limit)continue;
             let k2=Math.min(used,63);
-            if(used>=64 && t>=depth[63])continue;
-            while(k2 && depth[k2-1]>t){
+            if(used>=64 && key>=order[63])continue;
+            while(k2 && order[k2-1]>key){
+                order[k2]=order[k2-1];
                 ids[k2]=ids[k2-1];u[k2]=u[k2-1];depth[k2]=depth[k2-1];k2--;
             }
             ids[k2]=id|(num>0?0x8000:0);
             depth[k2]=t;
+            order[k2]=key;
             u[k2]=Math.min(16383,Math.floor(Math.abs(a)*16384/d));
             used=Math.min(64,used+1);
             if(!query && this.opaque[id])limit=t;

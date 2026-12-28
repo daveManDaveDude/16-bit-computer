@@ -5,7 +5,7 @@ from contextlib import contextmanager, suppress
 import time
 
 from .board import connect
-from .tang import Link, usb_pair
+from .tang import Link, usb_uart
 
 
 def report(common=0, game=0, char=0, point=None):
@@ -210,6 +210,11 @@ def locate(x,y,width,height,hd=False):
     return None
 
 
+def shortcut_mask(system):
+    """Tk on Windows reports Num Lock as Mod1 (8), including on F-keys."""
+    return 0x20000 | (0x10 if system=="win32" else 0x08)
+
+
 def window(uart,work=None,*,local=False):
     import tkinter as tk
     from tkinter import messagebox
@@ -222,9 +227,7 @@ def window(uart,work=None,*,local=False):
     elif hd:
         title+="  /  "+work.disk.folder.name
     root.title(title)
-    # Tk maps Num Lock to Mod1 on Windows. Keep it out of the shortcut
-    # mask even when an extended key (e.g. a cursor key) is pressed.
-    shortcuts=0x04 | 0x20000 | (0x10 if root.tk.call("tk","windowingsystem")=="win32" else 0x08)
+    shortcuts=0x04 | shortcut_mask(root.tk.call("tk","windowingsystem"))
     bg,base,faint,white,mint,amber="#0d131e","#111e30","#92abc6","#eef6ff","#64e6cd","#ffb265"
     root.configure(bg=bg)
     root.minsize(588,410)
@@ -409,9 +412,17 @@ def main():
     ap.add_argument("--check",action="store_true",help="test the UART with a neutral report and exit")
     args=ap.parse_args()
     try:
-        serial=usb_pair(args.serial)
+        serial=usb_uart(args.serial)
+        # The resident machine announces its input mode at 60 Hz. Listen
+        # to UART B first so an ordinary session never even opens JTAG.
+        from dock.controls import attach as resident
+        if resident(serial,check=args.check,folder=args.folder):
+            return
         with connect(serial,wait_startup=True) as board:
             version=board.ask(0x5004)[5:]
+        if version==[0x4704,0x534c]:
+            resident(serial,check=args.check,folder=args.folder,required=True)
+            return
         if version[-1]==0xd016:
             # The wider cartridge scan keeps the 128-bit Genesis prefix.
             # attach checks the complete signature before sending any input.

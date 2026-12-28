@@ -51,6 +51,31 @@ at every frame. The independent receiver test is
 Each of these runs can take hours. The two command lines exercise different
 parts of the machine. They can run while the Tang is in use.
 
+## Resident cartridge
+
+Follow [the resident tests](dock.md#reproduce-the-tests) to boot both
+programs on one simulated Tang and to repeat the launch on real hardware.
+The two-launch run checks the SPI transaction count, compiled program,
+dirty edit, undo, D16 pixels and game RAM, both exit paths and return
+to Sundiver. The fault run flips one bit on the serial flash bus and
+requires an intact desktop. The rebuild case verifies the transition
+back to synthesized stereo sound and a cache miss after Forge. Run
+`node dock/gates.js` after creating the vectors to compare both ROMs
+on 5,175 NANDs against the instruction interpreter, through selection,
+HALT and the restored editor. The `--save-test` option on `dock.check`
+permits only the expected simulated document sectors to be programmed
+and checks their commit header against the data read back. Unit tests
+use synthetic data without USB. The depth test feeds the same invented
+walls to the reference interpreter and the synthesized design's Verilog
+sources. Display rays resolve distances within one integer unit and
+game queries retain their integer order. The optional
+`python -m dock.graphics --wsl Ubuntu-24.04 --episode` checks all
+638,668,800 indexed pixels against the reference with your own local
+media. On hardware, `python -m dock.signal
+--quiet --opening` samples both the indexed image and the 720p scanout
+with D16 idle at the start. The independent reference comes from
+`python -m dock.check --vectors`.
+
 ## What agrees
 
 | Test | Check |

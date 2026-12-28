@@ -133,7 +133,11 @@ def snapshot(serial=None):
     from .board import connect
     from .beacon import Desktop
     with connect(serial,wait_startup=True) as board:
-        if board.ask(0x5004)[5:]!=[0x4703,0x534c]:
+        revision=board.ask(0x5004)[5:]
+        if revision==[0x4704,0x534c]:
+            from dock.board import snapshot as resident
+            return resident(board)
+        if revision!=[0x4703,0x534c]:
             raise OSError("Start the standalone Beacon desktop first.")
         computer=Desktop(board)
         def capture():

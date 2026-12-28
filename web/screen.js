@@ -17,7 +17,8 @@ G16.BeaconDisplay=class BeaconDisplay {
     render(b){
         const out=this.frame;
         if(b.gameVisible){
-            this.game.paint(this.small,b.cpu.front,b.cpu.mode);
+            if(b.cartridge)this.small.set(b.cartridge.gpu.rgb);
+            else this.game.paint(this.small,b.cpu.front,b.cpu.mode);
             for(let y=0;y<180;y++){
                 let k=y*5120;
                 for(let x=0;x<320;x++){

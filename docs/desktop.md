@@ -7,7 +7,10 @@ bar belongs to the desktop, the icons along the bottom open applications
 and the front window receives the keyboard. The G16 runs the window manager,
 editor, compiler and game. On the Tang it also draws the display and makes
 the HDMI sound. The standalone build uses a [local disc](flash-disc.md).
-Both builds can use the PC keyboard and mouse over the same USB cable.
+All builds can use the PC keyboard and mouse over the same USB cable.
+On the [resident D16 build](dock.md), click D16 to the right of Calculator
+or press **F4**. The first load takes about six seconds. Return with **F12**
+or **P**, **Up**, **Enter**. The same window supplies input throughout.
 
 ## First five minutes
 

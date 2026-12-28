@@ -4,14 +4,20 @@
 
 [Download Genesis 16](https://github.com/daveManDaveDude/16-bit-computer/raw/refs/heads/main/release/Genesis16.zip) · [Beacon 2 guide](docs/desktop.md) · [Play guide](docs/play.md) · [Trace the ship](docs/lab.md) · [Engineering journal](docs/journal.md) · [Hardware and ISA](docs/architecture.md) · [Glimmer](docs/glimmer.md) · [Verification](docs/testing.md)
 
-![The G16 running the Beacon 2 desktop with a Glimmer source file open](docs/images/desktop.png)
+![Beacon on the G16 with Flight.gl open and D16 beside Calculator](docs/images/resident.png)
 
 ## Start with Beacon 2
 
 Extract the ZIP. Open **build/Beacon.html** in a browser to try the desktop
-offline. On a Tang Nano 20K connected by USB and HDMI, use the screen to
-choose your Windows launcher.
+and editor offline. For the D16 tile shown above, [build the combined
+simulator with your own game data](docs/dock.md#try-the-combined-simulator).
+On a Tang Nano 20K connected by USB and HDMI, choose the launcher that
+matches your screen.
 
+* **D16 next to Calculator on the lighthouse desktop**. Run **Keyboard
+  and Mouse.cmd**, press **F11** and switch to HDMI. Click **D16** or
+  press **F4** to play. **F12** returns to the same desktop. Both programs
+  and all files live on the Tang. See [Beacon + D16](docs/dock.md).
 * **Lighthouse desktop with Flash at the bottom right**. The Tang has
   booted from its [own disc](docs/flash-disc.md). Run **Keyboard and
   Mouse.cmd** for input only. **Ctrl+S** saves to the Tang.
@@ -41,6 +47,16 @@ guide](docs/desktop.md) for file limits, shortcuts and the memory map.
 
 ## Play D16
 
+On the **EDFB** desktop, open **Keyboard and Mouse.cmd** and press
+**F11** before switching the TV input. Click **D16** beside Calculator or
+press **F4**. The first launch takes about six seconds. **F12** returns to
+your open desktop. A PC supplies only keyboard and mouse input.
+
+The [resident setup](docs/dock.md) upgrades an existing 55D9 desktop
+using the free flash space and keeps your original documents.
+For the same launch and return in a browser, drop your own WAD on
+**Resident D16.cmd** and choose option 5.
+
 [D16](docs/d16.md) runs all nine maps of DOOM shareware Episode 1 as a
 bare-metal G16 cartridge. Supply your own **DOOM1.WAD** from shareware
 1.9. The game data stays local. On Windows, use Python 3.11 or later.
@@ -69,7 +85,7 @@ You can also right-click the picture for Beacon, click an app, or hold
 the left button to steer and shoot.
 
 The ZIP contains the full source, artwork generators, manuals and tests
-alongside two ready-to-play simulators and five FPGA images. Start with
+alongside two ready-to-play simulators and six FPGA images. Start with
 **START HERE.txt** in the extracted folder.
 
 ## Play on the Tang Nano 20K
@@ -83,6 +99,7 @@ pause or two and a half seconds for Beacon.
 
 | Windows launcher | FPGA image | What you can do |
 | --- | --- | --- |
+| **Resident D16.cmd** | EDFB | [Add D16 to standalone Beacon](docs/dock.md) once. The Tang can then launch it with **F4** and return with **F12**. |
 | **D16 on Tang.cmd** | E863 | Start or resume [D16](docs/d16.md) using your local game data and temporary RAM. |
 | **Beacon Desktop.cmd** | 650B | Start the 720p desktop in SRAM with HDMI sound, a PC folder and the on-board compiler. |
 | **Load HDMI Sound.cmd** | D863 | Try the game in SRAM at 720p60 with [48 kHz stereo effects](docs/audio.md) through the TV. |
@@ -90,14 +107,14 @@ pause or two and a half seconds for Beacon.
 | **Flash Standalone Beacon.cmd** | 55D9 | [Install the local desktop](docs/flash-disc.md). The Tang boots and saves files without a PC. |
 | **Flash Beacon.cmd** | 650B | [Install USB Beacon](docs/startup.md). After power-up, run **Keyboard and Mouse.cmd** to supply the PC system disc. |
 | **Flash Startup.cmd** | D863 | [Install the TV image](docs/startup.md) to start automatically at power-up. |
-| **Copy Tang Files.cmd** | 55D9 | Export saved files and preferences to a fresh folder on the PC. |
-| **Save Editor Copy.cmd** | 55D9, 650B | Recover a text copy from a powered desktop with the input window closed. |
-| **Keyboard and Mouse.cmd** | All five | [Connect the controls](docs/input.md) over the existing USB cable. On 650B it also supplies the system disc. |
+| **Copy Tang Files.cmd** | EDFB, 55D9 | Export saved files and preferences to a fresh folder on the PC. |
+| **Save Editor Copy.cmd** | EDFB, 55D9, 650B | Recover a text copy from a powered desktop with the input window closed. |
+| **Keyboard and Mouse.cmd** | All six | [Connect the controls](docs/input.md) over the existing USB cable. On 650B it also supplies the system disc. |
 | **Check Tang USB.cmd** | USB debugger | [Check the USB connection](docs/input.md#if-windows-cannot-find-the-tang) without starting a new session. |
 
 The four-digit IDs are hexadecimal checksums of the FPGA builds. The
 board reports this value as USERCODE. D863 and BDD7 run the same Sundiver
-and Beacon 1.1 ROM. Both desktops launch it from the dock. Only the explicit
+and Beacon 1.1 ROM. The Beacon 2 desktops launch it from the dock. Only the explicit
 flash or restore commands replace the startup image. They take a verified
 local backup first. **Keep USB power connected until verification finishes.**
 You can try any temporary build and cycle power to return to the

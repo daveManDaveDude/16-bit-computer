@@ -39,6 +39,7 @@ class Cable:
     params=SFDP
     refusal=bad_program=bad_erase=False
     allow_disc=False
+    allow_dock=False
     def __init__(self,data):
         self.data=bytearray(data)
         self.enabled=False
@@ -80,7 +81,9 @@ class Cable:
             self.enabled=False
             return
         assert not self.busy and self.enabled
-        assert p<909312 or (self.allow_disc and opcode==2 and 0x100000<=p<0x161000)
+        assert (p<909312 or (self.allow_disc and opcode==2 and 0x100000<=p<0x161000)
+                or (self.allow_dock and opcode==2 and
+                    (0x290000<=p<0x2f1000 or 0x300000<=p<0x800000)))
         self.enabled=False
         self.busy=1
         self.writes.append((opcode,p))

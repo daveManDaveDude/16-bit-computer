@@ -11,7 +11,8 @@ function tell(s,permanent=false){
     if(!permanent)noticeId=setTimeout(()=>{status.textContent="";},5200);
 }
 const drive=new G16.BeaconVolume(BEACON.files,discName,()=>localStorage,tell);
-let b=new G16.Beacon(BEACON,FABRIC,drive);
+const create=()=>new (G16.Resident||G16.Beacon)(BEACON,FABRIC,drive);
+let b=create();
 const display=new G16.BeaconDisplay(BEACON);
 const queue=[],held=new Map(),wheel=[],edges=[];
 let point,pressed=0,releaseAfter=0,pending=0,ready=true,next=0;
@@ -50,6 +51,8 @@ function exportText(){
 }
 const edit={ArrowLeft:1,ArrowRight:2,ArrowUp:3,ArrowDown:4,PageUp:5,PageDown:6,Home:7,
     Backspace:8,Tab:9,End:11,F5:12,Enter:13,F6:18,F1:20,F2:25,F3:28,Escape:27,Delete:127};
+const slot=G16.dockInput?.(canvas,soundOn,tell,()=>audio);
+if(slot)edit.F4=slot.launchKey;
 const ctrl={f:10,g:29,n:14,o:15,a:16,c:17,s:19,y:21,v:22,w:23,x:24,z:26};
 const play={ArrowLeft:1,ArrowUp:1,ArrowRight:2,ArrowDown:2,a:1,d:2," ":4,Enter:4,
     z:4,x:8,Shift:8,p:16,Escape:32};
@@ -60,7 +63,7 @@ function dropInput(){
     held.clear();
 }
 function resetTask(){
-    dropInput();b.stop();ready=true;
+    dropInput();b.stop();slot?.switchTo(b);ready=true;
 }
 window.addEventListener("keydown",e=>{
     if(e.altKey||e.key==="F11")return;
@@ -106,7 +109,7 @@ window.addEventListener("drop",async e=>{
         if(!ready||queue.length||edges.length)throw Error("Wait for the desktop to finish, then drop the files again.");
         if(drive.add(b,copies)){
             dropInput();
-            b=new G16.Beacon(BEACON,FABRIC,drive);
+            b=create();
             b.sound=playSound;
             display.reset=true;
             tell("Mounted the imported copies. The originals stay on your PC.");
@@ -157,13 +160,20 @@ function input(){
 }
 function tick(t){
     if(t<next-1){requestAnimationFrame(tick);return;}
-    next=Math.max(t,next)+1000/60;
+    next=Math.max(t,next)+(b.cartridge?50:1000/60);
     try{
-        if(ready)input();
+        if(ready){
+            if(b.cartridge)slot.input(b);
+            else input();
+        }
         const mode=b.mode;
         ready=b.advance();
-        if(b.mode!==mode)dropInput();
+        if(b.mode!==mode){
+            dropInput();
+            slot?.switchTo(b);
+        }
         if(ready){
+            if(b.cartridge)slot.sounds(b);
             drive.preferences(b.settings);
             words.set(display.render(b));ctx.putImageData(image,0,0);
         }

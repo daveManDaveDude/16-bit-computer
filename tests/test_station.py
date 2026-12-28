@@ -203,7 +203,8 @@ class LocalInputTests(TestCase):
         board=MagicMock()
         board.ask.return_value=[0]*5+[0x4703,0x534c]
         uart=MagicMock()
-        with patch("sys.argv",["desk"]),patch.object(desk,"usb_pair",return_value="T"), \
+        with patch("sys.argv",["desk"]),patch.object(desk,"usb_uart",return_value="T"), \
+             patch("dock.controls.attach",return_value=False), \
              patch.object(desk,"connect") as conn,patch.object(desk,"Link",return_value=nullcontext(uart)) as link, \
              patch.object(beacon,"Desktop") as host,patch.object(beacon,"check_uart") as check, \
              patch.object(beacon,"Volume",side_effect=AssertionError("PC disc")), \

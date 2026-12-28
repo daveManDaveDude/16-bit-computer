@@ -7,9 +7,17 @@ mouse pointer, menus and application windows on HDMI.
 
 ## Beacon 2 desktop
 
-Power up the Tang and run only **Keyboard and Mouse.cmd** if either
-[Beacon desktop is installed](startup.md).
+Power up the Tang and run only **Keyboard and Mouse.cmd** with any
+[installed Beacon desktop](startup.md).
 
+* **EDFB** boots directly to Beacon. **D16 beside Calculator** means the [cartridge is resident](dock.md).
+  The same pad passes keyboard and mouse events to both programs.
+  Click D16 or press **F4**. When the game appears the mouse turns
+  your view. **Esc** releases it and **F1** captures it again.
+  **F12** or **F8** returns to Beacon and restores the desktop pointer.
+  You can also use **P**, **Up**, **Enter**, or hold both Tang buttons
+  together for just over a second in the game. If you close the window
+  during a game, reopen it, focus it and press **F11** to reconnect.
 * **55D9** opens the lighthouse desktop by itself. The input window
   says **Tang flash · Input only**. There is no PC folder, clock service
   or background file traffic. **Ctrl+S** saves on the board.
@@ -28,7 +36,9 @@ drop a folder onto **Beacon Desktop.cmd**. Drop the same folder onto
 
 ## D16
 
-Start [the temporary cartridge](d16.md) with **D16 on Tang.cmd**.
+If you see **D16** beside Calculator, launch it directly from Beacon
+using the instructions above. For a standalone game without Beacon,
+start [the temporary cartridge](d16.md) with **D16 on Tang.cmd**.
 If you close the controls, **Keyboard and Mouse.cmd** recognises D16
 and reconnects to the running game. Use a single input window. **F11**
 captures the mouse in full screen and **Esc** releases it. Press **P** to

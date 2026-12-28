@@ -248,7 +248,11 @@ class Desktop:
 def recover(serial=None,folder=ROOT/"Recovered Files"):
     """Make a standalone text copy. Never overwrite a mounted document."""
     with connect(serial) as board:
-        doc=Desktop(board).editor_copy()
+        if board.ask(0x5004)[5:]==[0x4704,0x534c]:
+            from dock.board import editor_copy
+            doc=editor_copy(board)
+        else:
+            doc=Desktop(board).editor_copy()
     folder=Path(folder)
     if linked(folder):
         raise ValueError("Recovery folder must be a directory, not a link")

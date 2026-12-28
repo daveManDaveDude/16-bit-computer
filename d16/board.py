@@ -262,7 +262,11 @@ def safe_to_start(board):
     """Check the desktop before a launcher can replace the running session."""
     from tools.beacon import Desktop
     from genesis.glimmer import compile_file
-    if board.ask(0x5004)[5:] not in ([0x4702,0x534c],[0x4703,0x534c]):
+    revision=board.ask(0x5004)[5:]
+    if revision==[0x4704,0x534c]:
+        from dock.board import safe_to_restart
+        return safe_to_restart(board)
+    if revision not in ([0x4702,0x534c],[0x4703,0x534c]):
         return
     info=Desktop(board).check()
     if info.status==1 or info.mode:

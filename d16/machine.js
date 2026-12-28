@@ -4,11 +4,12 @@
 (() => {
 const sx=n=>n<<16>>16;
 class Game {
-    constructor(program,fabric,media){
-        const bytes=new Uint8Array(8*1024*1024);
-        bytes.set(media);
-        this.gpu=new D16Raster(bytes);
-        this.cpu=new G16.Computer(program,fabric);
+    constructor(program,fabric,media,machine=null,fine=false){
+        // A docked cartridge gets the existing CPU and the same eight MiB.
+        const bytes=machine?new Uint8Array(machine.ram.buffer):new Uint8Array(8*1024*1024);
+        if(media)bytes.set(media);
+        this.gpu=new D16Raster(bytes,fine);
+        this.cpu=machine?machine.cpu:new G16.Computer(program,fabric);
         this.names=program.symbols;
         this.program=program;
         this.mode=0;

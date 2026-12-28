@@ -172,6 +172,12 @@ class CartridgeTests(TestCase):
             board.ask.return_value=[0]*5+[0x4703,0x534c]
             play()
             load.assert_called_once_with("mock",None,reload=False)
+            load.reset_mock()
+            board.ask.return_value=[0]*5+[0x4704,0x534c]
+            with patch("dock.controls.attach") as controls:
+                play()
+                controls.assert_called_once_with("mock",required=True)
+            load.assert_not_called()
 
     def test_hdmi_paths_reject_bad_wires(self):
         from d16 import audit

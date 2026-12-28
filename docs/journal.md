@@ -1032,3 +1032,569 @@ without registering a proprietary tool licence.
   left the previous ZIP intact. A clean repeat matched byte for byte.
   A checkout into a path containing spaces recovered E863 from the
   release and rebuilt identical local media, program and browser page.
+
+### 28 December 2026 · A cartridge slot on Beacon
+
+* The two earlier images both used most or all of the block RAM. A second
+  CPU and a second full display pipeline would not fit. Kept one G16,
+  its instruction and work stores, one SDRAM arbiter, one serializer and
+  the 720p60 audio transport. The Vesper stereo effects and D16 mixer
+  share the sample bridge. A tag in a spare low bit distinguishes PCM
+  from an effect request. The HDMI sample clock never switches.
+* The desktop now stores cell pages in SDRAM and prefetches rows. Nine
+  2K × 9 memories change roles between the desktop and the cartridge.
+  During a return they refill with Vesper tiles, glyphs and Beacon
+  icons from the mounted system. Both displays reuse the same line store.
+  This fits 46 of 46 block memories, 15,318 LUTs and 6,925 flip-flops.
+* A flat 6 MiB game plus the original system, documents and new desktop
+  would overrun the chip. A one-word presence tag per 4 KiB lets the
+  hardware generate empty pages without reading them over SPI. The
+  cartridge occupies 4,505,600 bytes including the program and checksum.
+  The second system starts at 290000 hex and the cartridge at 300000.
+  The old media is intact. The [layout and procedure](dock.md) explain
+  why a boot-only restore can keep later file edits.
+* At first the streamed cartridge passed CRC but frame one was 9395C296
+  instead of E27F9B42. Inspection was stealing the memory port during
+  a stalled local operand fetch after a cartridge write. Holding the
+  operand for the full stall fixed the sprite list. A separate receiver
+  check needed to sample the PCM stream on its valid edge and strip the
+  transport tag. The final receiver decoded 598 scans and 478,400 stereo
+  samples, checking game pixels and all 4,096 local words at 11 successive
+  frames per launch. The fault test rejected a corrupted page and still
+  passed undo and a subsequent Sundiver launch.
+* AB3B routed at 81.52 MHz for the 74.25 MHz display and 73.05 MHz for
+  the 27 MHz system. All 89 running HDMI route checks matched 55D9 and
+  E863. The divider's startup reset path differs. An offline FTDI model
+  exercised preparation, install and rollback with the actual media.
+* Backed up the physical 8 MiB twice and checked the copy on disk.
+  Prepared 19,130 blank pages with no erase. The complete readback
+  preserved the boot image, disc and document region. The SRAM test
+  produced lighthouse FFE2099A. The read-only inspector initially treated
+  an empty probe reply as a changed document. It now retries an empty
+  response and requires the 44A1 tag and matching address for every word.
+* On the Tang the input bridge clicked D16 and saw E27F9B42 in 6.229 s.
+  The menu returned to the desktop. F4 reached the same picture in
+  0.095 s and F12 returned. Both runs exercised sound, map, checkpoint
+  and reload. The mounted files, editor buffer, preferences and save
+  ticket agreed before and after. The test used JTAG for observations,
+  with all actions through the same UART as the input window.
+* The first F4 code was 24, which was already Ctrl+X. Assigned the
+  unused code 30. The new binary differs in one instruction byte and
+  four CRC bytes. The controller tests now check the full shortcut
+  table for collisions. The desktop test cuts the whole selection and
+  undoes it before switching. A two-launch rerun decoded 612 complete
+  HDMI scans and 489,600 sample pairs. The fault case decoded 544 scans.
+* Ran the same desktop and game ROMs on separate instruction and NAND
+  machines. Their memories and CPU state agreed after both hand-offs
+  across 1,485,125 instructions. The NAND test also checked selected
+  game frames against the Verilog fixture, including the pause menu.
+* The desktop counted two rejected reports after the first F12. To
+  avoid trailing game reports, paused transmission during that hand-off and
+  coalesced idle updates while preserving taps and every mouse delta.
+  This is a PC bridge change. It leaves the FPGA and stored media intact.
+* Added the Vesper sample tables to the HDMI receiver test. Sundiver
+  played 3,226 nonzero stereo pairs after D16. A new Sum.gl compilation
+  reused the cartridge workspace. A third launch correctly re-read the
+  cartridge before the same first frame. This sequence checked 1,028
+  complete HDMI frames, 822,400 stereo pairs and 22 SPI transactions.
+* A separate NOR fixture allowed a single simulated Sum.gl save after
+  returning from D16. It checked five sector erases, 64 data pages, a
+  complete readback, then one commit page. The saved bytes matched the
+  editor and CRC CD28E23C. The test completed 588 full HDMI scans.
+* Added an optional local browser build. The game and desktop reuse
+  the same G16 and 8 MiB. Exchanging the two protected regions during
+  the hand-off allows the existing raster model to use linear addresses.
+  The browser test compares all 1280 x 720 pixels of 11 frames and all
+  of local RAM. The NAND run now also uses one processor per machine.
+* Ran all nine maps through the combined instruction model. The route
+  executed 509,340,941 G16 instructions in the game. Comparing against
+  the previous physical cartridge recording, 11,083 pictures matched.
+  Frames 2 through 6 showed the updated pause menu. F12 returned to a
+  modified document and undo still worked.
+* On HDMI 2 the first desktop was steady but the TV went mostly black
+  after launching D16. The game kept executing with no internal errors
+  and had accepted 4,915 reports. F12 from the PC window failed. Sending
+  F12 on UART B returned at once. Found a difference between the two
+  input windows. On Windows Tk uses the Mod1 bit for Num Lock. Reused
+  Beacon's platform-specific test and exercised F11, F4, movement and
+  F12 through the actual Tk handlers against the Tang with this bit set.
+* After a fresh verified backup, corrected the F4 collision in the
+  second desktop's two affected sectors. All 8 MiB verified. Four
+  physical launches and returns took 6.243 s cold and about 0.103 s
+  warm. Files, preferences, editor contents and the save ticket matched.
+  These internal measurements cannot establish what reaches the TV.
+* 2549 keeps the bar comparisons out of the TMDS colour path, constrains
+  the divider release to E863's exact path and brings back the serializer
+  monitor. The diagnostic requests use 5Dxx and 5Exx because ADxx and
+  AExx are live document addresses on the combined machine. Pixel timing
+  rose to 90.95 MHz against a 74.25 MHz requirement. Verilator decoded
+  618 full scans and 494,400 sample pairs. The physical board matched
+  all six silent 8E schedules on both the desktop and the game.
+* The HDMI test already covered sync and data islands. To check active
+  video too, independently expanded each idle opening picture to 1280 x
+  720 in the reference model. The displayed scan can lag the latest
+  game page. Checked both sets of signatures and required each pair to
+  coincide at least once. On 2549 all six pairs appeared in 420 samples
+  spanning 82 game ticks. No unexpected active picture was sampled.
+  These checks stop at the FPGA side of the physical link.
+* A longer RTL run with the original combined circuit followed 603
+  game frames into level two and returned via F12. The receiver decoded
+  2,316 scans and 1,852,800 stereo pairs. It saw 905,934 nonzero pairs
+  by the time the game quit. The modified text, undo and Sundiver passed.
+* Tried a separate build, B4E9, with a two-button exit. My first short
+  press test started with Back to Beacon selected. Either action button
+  confirms that choice immediately. Moved the test back into the level
+  first. A short press kept playing and a sustained chord quit, with
+  686 HDMI scans and 548,800 stereo pairs checked in simulation.
+* Reconstructed the corrected staged image from the original backup
+  and the two local volumes. Its full SHA-256 agreed with the hardware
+  readback. On a simulated cable, both candidate upgrades and boot-only
+  restores reproduced all 8 MiB with zero further data staging writes.
+* Made a return key wait for the change of UART mode. The first request
+  is immediate. Only a continuing game heartbeat permits up to two
+  retries, spaced 300 ms apart. An initial version also delayed the first
+  request after a gap in status reports. A test caught that regression.
+  The hidden window now passes both a normal F12 and an F8 with the first
+  return report deliberately discarded. The browser checks Esc release
+  and F1 recapture before moving and firing.
+* Repeated the 603-frame hardware run on the exact 2549 design. The
+  game signatures, 905,934 nonzero sample pairs, 2,316 complete scans
+  and restored desktop all matched the first run. The checksum fault,
+  save after gameplay and three-launch rebuild tests also passed on
+  2549. On the real Tang, the game still had its expected opening
+  picture after 49,334 idle ticks with no reported scan or input errors.
+* The input window never opened JTAG for a resident machine, but the
+  launcher still required programming channel A to be available during
+  device selection. Gave input its own UART B selection step, still
+  refusing ambiguous devices. Tests exercise the complete launcher
+  with a busy or missing A, and reject a busy B. Flash setup and the
+  older loaders keep the paired-device checks.
+* The owner confirmed F12 worked on 2549 but D16 still went black on
+  HDMI 2. Switched to B4E9 in SRAM. The input-only launcher detected
+  the Tang automatically. A cold launch took 6.236 seconds and a
+  warm launch 0.103 seconds. The TV lost both sound and picture. Moving
+  the audio packets to the later 86 schedule still left it mostly black.
+* CFEE parked the unused desktop cell generator and sprite line builder
+  on a blank coordinate during D16, preserving sync. A diagnostic can
+  replace the RGB pixels with solid blue until cancelled or the game
+  quits. Its two-launch RTL run passed 624 scans and 499,200 stereo
+  samples including the blue field and recovery. The TV still dropped
+  out with the renderer running behind a constant colour. That weakens
+  an explanation based only on the colours in the game.
+* Traced two settings outside the clock route comparison. The stock
+  packer chose 2.5 V for both banks with only differential outputs.
+  [Sipeed's HDMI constraints](https://github.com/sipeed/TangNano-20K-example/blob/main/hdmi/src/hdmi.cst)
+  specify LVDS25 with BANK_VCCIO at 3.3 V. On the
+  [board schematic, page 6](https://dl.sipeed.com/fileList/TANG/Nano_20K/2_Schematic/Tang_Nano_20K_3850_Schematics.pdf#page=6)
+  U4 and U11 supply VCCO_4 and VCCO_5. The physical rails are fixed.
+  Made a process-local packer adapter specific to these four LVDS
+  pairs. It refuses different pins or any single-ended output in those
+  banks. Packing the same CFEE layout gave CBCE. Only two configuration
+  bits changed, at columns 5 and 3370 of one row, plus the row CRC
+  and the image checksum. The picture still went mostly black in D16.
+  Matching the board description was insufficient to cure the link.
+* CBCE in video-only mode also disrupted the desktop. Restored normal
+  8E HDMI with sound, then tried a second HDMI cable. The owner saw the
+  same problem. A clean synthesis and route reproduced CBCE byte for byte.
+* Kept CBCE's exact placement and routing for 38BF. Selected the low-noise
+  [LVCMOS driver setting](https://www.gowinsemi.com/upload/database_doc/10/document/5b5af19f42f42.pdf#page=19)
+  for just the 54 data, command and address pins of the on-package SDRAM.
+  Both the 27 MHz memory clock and HDMI outputs were unchanged. Apart
+  from checksums, only 54 bits differed. On the Tang the memory test
+  passed, both launches took 6.233 s and 0.103 s, and both exits
+  restored the editor with no changes to saved files or preferences.
+* On the second cable 38BF had a steady desktop but D16 still lost the
+  picture. The larger editor text was Beacon option 32, which F2 toggles.
+  Unlike document saves, this setting is automatically committed after
+  two seconds without a file-save ticket. It was still enabled after
+  restarting in EA45. Keeping the old SDRAM settings avoids an
+  unnecessary change to the memory interface.
+* Designed two timed holds at the G16's end-of-frame wait. The first
+  holds a complete picture with the usual SDRAM scan reads. The second
+  scans constant blue with the reads off. HDMI timing, audio, input,
+  refresh and the button exit stay active. The first test expected
+  the RAM to go idle immediately. Two still-playing effects accounted
+  for 1,104 reads in 50 ms. Wait for pending samples to drain before
+  checking three complete scans with no reads.
+* EA45 passed 699 full simulated HDMI scans and 559,200 stereo samples.
+  On the real Tang we held a game view for 25 seconds, then a plain
+  blue field for 25 seconds. Both intervals produced 112 matching
+  observations apiece. After release all six opening views agreed at
+  320 by 180 and at 1280 by 720, and all six silent packet signatures
+  agreed in mode 8E. Repeated the sequence twice on request. The
+  owner saw both holds steady and black intervals when live play
+  resumed. Ordinary scanout alone did not trigger the loss. Work by
+  the CPU, renderer or memory system is a better lead than game colour.
+* Restored the original editor size with F2 at the owner's request.
+  Observed the automatic preference commit, then compared all four files
+  and display preferences with the original backup. An initial diagnostic
+  treated the two-part file snapshot as though it also returned a ticket.
+  Corrected the check. All four documents, the open editor and the
+  initial lighthouse picture matched. The size survived the next load.
+* Measured 1.136 to 1.144 million clocks in a typical opening frame of
+  EA45. A 20 fps cadence allows 1.35 million at 27 MHz. BFAD holds
+  the shared read word between SDRAM samples, disables the nine unused
+  pixel-side reads during gameplay and isolates four multiplier inputs
+  outside the visibility pass. The digital link passed 624 scans,
+  499,200 sample pairs and both exits. On the physical board it launched
+  in 6.232 seconds from flash and 0.104 seconds from RAM.
+* Separate tests on CFEE's logic passed the button exit, a recompile
+  followed by a third launch, a corrupted stream and a post-game save.
+  The save committed the same CRC CD28E23C and recovered the editor.
+  The first forwarded clock experiment also passed 634 scans in RTL.
+  It varied the clock lane's 50 percent duty word by one serial bit
+  in each direction during vertical blank with the PLL unchanged.
+* Added a one-word texture cache in a trial and separated segment
+  pipeline advances by a clock. Only addresses within the same column
+  may hit, and the G16 is waiting at SHOW during that interval. In each
+  run of the eleven test frames, 315,282 of 660,579 texture accesses
+  reused the previous word. The two launches passed 620 complete HDMI
+  scans and 496,000 sample pairs. A longer trip into level two is a
+  separate check for the changed render time.
+* The TV still dropped out in BFAD. Small graphic defects were also
+  visible. A visible fault and a correct digital picture before the
+  transmitter can coexist. The display test needs both checks.
+* Tried a read-only HDMI monitor in 4D16, based on 5C97. The only
+  additional outputs are open-drain DDC. No display settings are
+  changed. Checked both data inputs tied to ground in the packed I/O
+  cells. Icarus simulated the EDID header, link status, clock stretching,
+  failed requests, an occupied bus and recovery. No EDID address
+  acknowledgement arrived in 54 attempts at the desktop and 90 during
+  play. The absence of a response does not establish anything about
+  the error rate. The primary evidence remains the physical TV test.
+  See [Sipeed's wiring, sheets 2 and 4](https://dl.sipeed.com/fileList/TANG/Nano_20K/2_Schematic/Tang_Nano_20K_3921_Schematics.pdf)
+  and the [Linux HDMI SCDC register definitions](https://github.com/torvalds/linux/blob/master/include/drm/display/drm_scdc.h).
+* Added a browser regression for F2, launch and return. Checking the
+  previous editor size on either side of the hand-off passed. Added
+  a repeatable renderer regression using 189 ray and visibility cases,
+  925 ordered hits and 131 views. Both standalone reference files
+  stayed identical. The local resident runs matched all 7,545,600 pixels.
+  BFAD used 8,258,339 memory reads and 111,718,147 clocks in the
+  renderer test. The cache and spaced segment steps of 5C97 reduced
+  those totals to 3,396,940 and 96,531,740, but 34 views got slower.
+* 4D16 held the picture with zero blackouts in the owner's test. A few
+  short vertical lines remained. A slower DDC query did not yield an
+  EDID response either. With the game at its opening view we sampled
+  8,500 pairs of picture signatures across 790 ticks in 39.44 seconds.
+  All six pairs of expected sets matched and there were no outliers.
+  The frame counter recorded 1,058,078 to 1,067,264 clocks. Both hashes
+  precede the electrical link. They cannot rule out receiver errors.
+* Tested dividing the field of view into one, two, four, eight or sixteen
+  groups. Including the cost of rebuilding the ordered segment list,
+  eight groups gave the fewest comparisons on the test views. Reject
+  only when both endpoints lie outside the same edge, with slack for
+  the fixed point ray steps. Each group covers exactly 40 columns.
+  We checked 8,927,720 discarded segment tests for positive crossings
+  and found none. Query rays still process the full geometry.
+* 1A9F passed 3,141 ray and visibility cases, with 15,165 ordered
+  intersections matching the software model's complete lists. The
+  72 groups in the nine opening views visited 296,640 segments versus
+  1,864,320. Across the 131 renderer cases every pixel matched and
+  each case was faster than BFAD. Totals were 3,396,940 SDRAM reads
+  and 80,913,480 renderer clocks. These are isolated costs, excluding
+  the G16 and arbitration. The first view updates at 20 Hz. A swap
+  can happen on any vertical blank once rendering finishes.
+* The previous cache implementation passed 603 recorded game frames into
+  level two and returned to the edited desktop in Verilator. The new
+  grouped renderer passed both starts and exits in 620 simulated HDMI
+  scans. On the Tang, 1A9F loaded in 6.209 seconds from the staged
+  cartridge and 0.087 seconds from RAM. The menu and F12 both worked.
+  Files, preferences, the save ticket and the editor compared equal.
+* On 1A9F, 8,500 live samples spanned 785 game ticks in 39.25 s. All
+  six opening pictures matched on both sides of the scaler. The
+  observed cost was 1,051,850 to 1,061,101 clocks. All six silent
+  packet schedules matched. This small improvement on the first view
+  is consistent with the isolated renderer getting larger savings on
+  more complicated views.
+* Instrumented the reference raster in a private test copy and checked
+  the filled flag of every visible game column during the recorded
+  episode. None had missing pixels. All 11,088 signatures stayed
+  identical. This check detects unpainted spans, but it cannot exclude
+  a wrong colour or a problem downstream of the renderer.
+* Checked all 1,024 headings at each column. All 327,680 ray directions
+  had a positive dot product with the view direction. The maximum sum
+  of absolute rounding errors was 2.53125. With four times that error
+  and eight units for truncated products the guard needs at most 18.125
+  units. We retain the 32-unit guard. Adding the bound check to the ray
+  test left the simulation input file identical.
+* Added an independent 720p reference for the entire recording. There
+  were 9,453 distinct full-colour picture signatures. The on-board
+  replay sends just the usual keyboard and relative turn reports. The
+  optional verifier uses the debug connector to read the GPU signature
+  at each page flip and the completed scan at the following flip.
+* An isolated RTL run stopped at time zero because the copied fixtures
+  lacked the eight-voice reference. Added the generated voice table to
+  that private test folder. Both-button return then passed 684 scans,
+  547,200 sample pairs and the editor and Sundiver checks.
+* Ran 128 unit tests, the keyboard window with Num Lock and a dropped
+  return packet, and the combined browser simulator. Rehearsed installing
+  and restoring 1A9F with the verified local images on the virtual cable.
+  All 8 MiB agreed after the round trip. Verified a private trial ZIP in
+  both an extracted folder and a clean checkout with no build directory.
+  No WAD, game media, local recording or flash backup went into it.
+* On the physical 1A9F, 22,603 opening game ticks had elapsed without
+  a memory error, late scan or rejected UART packet. The 603-step input
+  replay then visited level two. All 603 indexed picture checks and 603
+  complete 720p checks agreed with the independent model. We observed
+  54 sound events and F12 restored the editor and files. The replay
+  interval was 24.08 seconds, including the neutral reports to drain
+  the picture pipeline. That is about 25 updates per second over this
+  route. The opening view's 20 Hz cadence is not a general limit.
+  The separate 603-frame Verilog replay returned after 1,989 full
+  HDMI scans, 1,591,200 sample pairs and 21 SPI transactions. Rebuilding
+  Sum.gl and loading the cartridge again took 22 transactions in the
+  third-launch test. The dirty editor, undo and Sundiver checks passed.
+* The full recorded episode completed on the earlier 2549 Verilog
+  design. All 11,088 picture signatures matched. The final frame was
+  7E935311. We decoded 35,859 HDMI scans and 28,687,200 stereo pairs
+  in the run including startup, F12, the restored edit and Sundiver.
+  That run predates the 40-column grouping. It is a baseline for the
+  revised renderer. In the 1A9F fault test, the cartridge CRC rejected
+  an injected bit error and the desktop, undo and compiled image survived.
+* Extended the independent HDMI receiver to check a full RGB picture
+  at every game step. One neutral input lets the last frame finish
+  scanning before F12. All 603 game signatures, decoded 720p signatures
+  and internal analyser values agreed, ending at A7E0725C as on the
+  physical 1A9F. The extra step accounts for two additional scans in
+  this run, 1,991 scans and 1,592,800 stereo pairs in total.
+* Saved the edited example on the simulated NOR after exiting on
+  1A9F. The five sectors and 65 programs produced CRC CD28E23C. The
+  physical test did not touch the documents. Rebuilt the separate
+  E863 renderer test as well. Its original ray and frame fixtures
+  stayed identical and all 806,400 pixels matched.
+* Played the complete nine-map route through the keyboard port of
+  the physical 1A9F. The first version of the test had only covered
+  603 frames. This run lasted 474.38 seconds. All 11,088 indexed
+  game signatures and all 11,088 full-colour 720p signatures agreed.
+  The final 720p signature was DF6E2A12. The Tang recorded 2,071 sound
+  events. F12 restored the same document, file snapshot and save
+  ticket. We repeated F11, F4, movement and F12 with Num Lock on in
+  the Windows input handler. The owner saw the automated run on HDMI 2.
+  The normal controls window was closed during playback because the
+  recording used that UART. We reopened it on the opening view.
+* A clean second build of 1A9F reproduced the same bitstream
+  (SHA-256 starts b62879163b12). All 638,668,800 pixels in the long
+  Verilator run matched the 1A9F reference. The owner still saw
+  broken vertical lines, about two at a time. That report exposed
+  a fault shared by the hardware and the reference.
+* Sampled the stationary game for 30 seconds. The analyser saw 9,646
+  reports across 601 game ticks with three repeating native signatures
+  and three repeating 720p signatures. Restoring the G16 working RAM
+  reproduced all three. In Hangar at (556, 2107), heading 33, column
+  276 filled a strip beneath a pillar with the wrong floor. Segment
+  409 was at 614.98570 units and the nearer opening 412 at 614.57762.
+  Rounding both down to 614 put the solid wall first in map order.
+  The floor came from sector 8 instead of sector 7. The revised order
+  fixed 77 pixels in columns 209, 210 and 276 of that one view.
+* Kept sixteen fractional bits for sorting display intersections.
+  The painter still gets the original integer texture coordinate and
+  distance. Collision and weapon queries keep their old timing and
+  results. The wider table initially needed 48 of 46 block RAMs.
+  Moving just the 64 by 57 bit list to distributed RAM brought usage
+  back to 46. The first corner fixture also needed the camera direction
+  registers as well as its position. Added that regression to the
+  ray tests and made it view 132 in the pixel test.
+* Replayed all nine maps with integer ordering, 16 fractional bits and
+  an independent unrounded sort. The new order matched the unrounded
+  sort at every pixel. Compared with 1A9F, 98,272 pixels changed on
+  1,815 frames. Of 3,801 changed columns, 649 changed by at least 50
+  pixels. The old path still reproduces the E863 and 1A9F baselines.
+  All 11 short-test RAM snapshots matched 1A9F byte for byte. The
+  separate NAND run covered 1,485,125 instructions and the two-launch
+  RTL run checked 620 HDMI scans and 496,000 stereo sample pairs.
+* 1211 kept the same ROMs, disc contents and 8E HDMI schedule. The
+  placement report reached 91.73 MHz on the 74.25 MHz path. The
+  independent rebuild reproduced the bitstream starting 55288857.
+  Compared 142 invented wall intersections in Icarus and JavaScript.
+  Display rays distinguish 1/8192 of a unit, ties keep map order and
+  game queries retain the earlier integer sort. The recorded route
+  used at most 51 of the 64 slots and the painter reached at most 29.
+* Saved the Hangar test position before the reset. An initial recovery
+  test failed because the simulated input poll replaced the pending
+  F9. Injecting the restore at the G16 input boundary fixed it. The
+  final position check detected movement while the controls closed.
+  Saved and verified the newer position as well, then returned by F12.
+  These are private browser backups. No changes to the cartridge.
+* The Tang loaded 1211 in SRAM and reported the original lighthouse.
+  The first click loaded D16 in 6.218 seconds and F4 took 0.086 seconds
+  on the second launch. Fire, map, RAM save and restore, menu exit, F12
+  and the comparison of all files, editor and preferences passed.
+  The owner confirmed that the strips had gone. The desktop was good,
+  but the game lost HDMI occasionally. This ruled 1211 out for startup.
+* Stopped the physical replay at picture 2,647. The game signature
+  matched. The 720p reading 06DD6884 was for picture 2,648, one ahead
+  of the expected 1A431157. We had discarded the preceding observation
+  so cannot claim a pass. A late poll can cross a second scan at 60 Hz.
+  Keep that last observation and require proof of both checksums on
+  the exact preceding tick plus the correct new scan if this happens.
+  Tests cover rollover, wrong images, wrong ticks and missing reports.
+* The owner's input window was unavailable during automatic playback
+  because they share UART B. Ended the second run during level two
+  and returned control immediately. Verified rising input counts with
+  zero rejected packets. Leave the long tests on the simulator while
+  the owner is playing. The virtual cable verified an upgrade and
+  rollback across all 8 MiB for 1211.
+* Compared the implemented memory locations. On 1A9F the nine blocks
+  for segment tests were on row 27. On 1211 five moved to row 45
+  close to the serializer edge. Both scan buffers moved the other way.
+  The dedicated clock route and all 30 transmitter data connections
+  still matched. Testing placement separately from the depth change.
+* With 46 location constraints, the final netlist matched 1211 exactly
+  after removing those constraints. The output packer verified the same
+  89 HDMI settings and paths. Read back every memory site against 1A9F.
+  The 74.25 MHz path was estimated at 91.22 MHz. In the region from
+  X19 to X42 below row 41 the number of GPU cells fell from 503 on 1211
+  to 16 on 3E3B. The 1A9F reference had 264. Cell counts describe the
+  placement. They cannot measure signal integrity.
+* Loaded 3E3B temporarily at a clean desktop. The normal input test
+  accepted a report. Reopened the keyboard window immediately, without
+  a recorded game. The virtual cable installed and restored this exact
+  boot image with both 8 MiB comparisons passing. The portable trial
+  passed 371 member checks, fresh extraction and source checkout tests.
+  No local WAD, generated game volumes or private pages were included.
+* Verilator checked 603 revised game pictures and 720p scans, F12
+  and 809,232 nonzero PCM pairs. Including the desktop checks there
+  were 2,019 scans, 1,615,200 stereo pairs and 21 SPI transactions.
+  The button run took 684 scans. Recompiling and loading a third time
+  took 1,029 scans and 22 SPI transactions. The corrupted cartridge
+  returned safely and completed the 550-scan test.
+* In a separate prototype moved the side test into the spare clock
+  between segment advances. New inputs reach the two determinant
+  multipliers only for a possible crossing. A local Icarus counter
+  measured 6,662,698 output bit changes in the original pair and
+  753,875 after isolation across the same rays. These counts describe
+  two outputs. Board power remains unmeasured. All 132 views
+  and 85,777,908 clocks still matched. Added a stress test in that
+  prototype with 65 intersections. Once the list is full, the original
+  sorter compares the incoming depth with slot 62 instead of 63.
+  Reading slot 63 one clock earlier restores the correct tail. The
+  nine-map recording never filled those slots.
+* Two placements of the second prototype stalled with all memory sites
+  fixed. Stopped those two processes after several minutes on a single
+  iteration. Trying bounded placement attempts and lower placement
+  density. Also tried disabling the 16 program RAM blocks at a stalled
+  SHOW. An unconditional write beside a gated read left all 16 enables
+  tied high in the synthesized circuit. Giving a write priority over
+  the read made the common enable visible in all 16 blocks.
+* A clean build reproduced 3E3B. The owner still saw occasional HDMI
+  blackouts in the game, so memory placement alone was insufficient.
+  The desktop was clean with the controller connected and no UART errors.
+  Left 55D9 in the startup area. The revised renderer in 1211 and 3E3B
+  matched every one of 638,668,800 pixels in 11,088 views. The isolated
+  model counted 316,416,872 memory reads and 7,997,540,916 clocks.
+  The post-return save also passed with 586 scans, 468,800 audio pairs,
+  five sector erases, 65 page programs and the expected CD28E23C.
+* The lower-activity design passed two launches and both exits in the
+  full system model with the new program memory enable. Checked that
+  all sixteen program blocks shared that enable after synthesis.
+  A trial with movable memories and a bound on placement attempts
+  failed to place a register in the HDMI encoder. Placing all 46
+  memories and 27 multipliers put the router within reach. The first
+  attempt missed 93 helper cells which nextpnr adds after synthesis.
+  Assigned their matching sites in the pre-placement script and checked
+  the complete synthesized circuit against the simulated variant after
+  removing only the location attributes.
+* EDFB placed and routed. Verified 46 memory sites, 27 multipliers
+  and all their component sites. The multiplier leaf names varied after
+  synthesis, but the set of occupied sites matched 1A9F. The timing
+  estimates were 99.71 MHz on the pixel path and 58.36 MHz on the
+  27 MHz system path. The existing 89 HDMI checks and divider startup
+  check all passed. Verified the same desktop and cartridge bytes,
+  a clean editor and no modal dialog before the SRAM load. The Tang
+  accepted the neutral UART report and the interactive pad reopened.
+  The original startup image remains in flash.
+* The new isolated renderer matched all 11,088 recorded frames across
+  nine maps, with the same 316,416,872 reads and 7,997,540,916 clocks
+  as 1211. The SHA-256 over corrected frame data and the 509,340,941
+  G16 instructions also matched. A separate check on 3,548,160 columns
+  found 26,380 pairs where a depth tie would favour the farther
+  surface. Twelve fractional bits still left one such pair. Kept
+  sixteen. An order change only affects the display if both surfaces
+  reach the same pixels.
+* Verified the button exit over 684 scans and 547,200 stereo pairs.
+  All 130 unit tests, the browser hand-off, Num Lock, F8 and recovery
+  after a deliberately lost F12 passed. Rehearsed EDFB installation
+  and rollback against 8 MiB of local data. A fresh portable extraction
+  and a source-only checkout reproduced the volumes and all launcher
+  cancellation paths. Checked 372 public members and their hashes.
+* Tried an earlier reject at the integer boundary of division. If a hit
+  is strictly beyond the opaque distance limit no fractional bits can
+  rescue it. Keep ties. Also clocked the overlay and material tables
+  only on use. Declaring draw_done after its first use worked in one
+  tool and failed in Verilator. Moved its declaration forward. Of 132
+  views, 100 were quicker and 32 unchanged. The same 3,440,981 reads
+  produced identical pixels in 82,554,741 clocks instead of 85,777,908.
+* Recorded those read addresses locally, with no texture bytes. Tested
+  direct mapping with several sizes and ways of combining address bits.
+  For 256 slots, XOR of bits 7..0 and 15..8 gave 1,179,568 hits versus
+  1,012,251 with just the low bits. The overlay pair already uses two
+  block RAMs, each with room for more than 128 rows. A prototype uses
+  rows 256..511 for full address tags, validity and data. Clear at
+  every SHOW and bypass framebuffer writes. The first test had broken
+  the independent GPU test harness by renaming two port pins. Preserved
+  the public interface and separated internal completions from SDRAM
+  responses. Simulation reproduced the predicted hits exactly. All 132
+  views were quicker, at 2,261,413 reads and 78,814,353 clocks. The
+  same two physical memory blocks sufficed. This does not measure HDMI
+  stability or board current.
+* The same logic as EDFB also passed the rebuild test after the G16
+  compiled another program in the cartridge memory. A third launch
+  fetched the cartridge afresh. The test ended with editor undo and a
+  Sundiver round trip in 1,029 HDMI scans and 823,200 stereo pairs.
+* Prepared alternatives offline while EDFB was available to the owner.
+  The earlier integer reject and table enables fit in 6791. Adding
+  the 256-entry cache took the initial mapping to 17,042 LUT4s and
+  exhausted placement attempts on a desktop register. Synthesizing
+  without wide LUT multiplexers brought it back to 15,866 LUT4s. The
+  placement of 5587 kept the two overlay blocks at X25Y9 and X19Y9
+  and needed no additional block RAM. It reached an estimated
+  95.84 MHz on the 74.25 MHz pixel path and 52.62 MHz for 27 MHz.
+  The transmitter and divider path checks passed.
+* In 5587 the first eleven frames reused 395,980 texture words versus
+  315,056 on EDFB, reducing external texture reads from 345,523 to
+  264,599. This deliberately counts both the painter's immediate word
+  and the larger read cache. Checked the second launch, undo and exit
+  through the menu and F12 over 620 HDMI scans and 496,000 audio pairs.
+  With 69BE the test receiver also verified the three possible forwarded
+  clock patterns and return to the default pattern over 630 HDMI scans.
+  Neither the additional cache nor the clock test has been assessed
+  on the TV at this point.
+* Rebuilt EDFB and 5587 from clean build directories. For each one
+  the inputs, synthesized netlist, routed design, timing report, board
+  manifest and final bitstream compared byte for byte with its first
+  build. The two bitstreams have SHA-256 prefixes 8e698fa0 and 38ce327b.
+* In the full EDFB system model, 603 game frames matched after HDMI
+  decoding. F12 resumed the compiled desktop and undo worked after
+  2,019 scans, 1,615,200 stereo pairs and 21 SPI transactions. The
+  simulated cartridge with one flipped bit failed its CRC check and
+  returned safely to the edited desktop. A separate run saved the
+  changed document after returning. The storage monitor checked five
+  sector erases, 65 page programs and CRC CD28E23C. This matched
+  the 5587 simulation. No hardware replay or real document save was
+  required for these tests.
+* The owner reported steady picture and sound on HDMI 2 and a working
+  F12 on EDFB. Chose that exact configuration for startup and received
+  permission to replace 55D9. The alternate builds remain offline
+  experiments. A faster isolated result does not establish that a
+  particular placement can sustain a signal on this TV.
+* On the nine-map renderer run 6791 matched all 638,668,800 pixels in
+  7,774,879,779 clocks with 316,416,872 reads. 5587 matched them in
+  7,509,595,193 clocks with 220,993,476 reads. The first 603 game
+  pictures on the second full computer model passed over 1,957 HDMI
+  scans, including 1,565,600 stereo pairs, the return and undo.
+* At installation time the Tang was in a game again. Closed just the
+  input window. Checked that there was no checkpoint to overwrite and
+  paused. Two independent reads of all 4,096 work words matched.
+  Recovered this game on a private local copy of the simulator.
+  Checked position, angle, skill, health, ammunition and kills before
+  resuming and returning to Beacon. Sent F12 on the physical board.
+  Verified a clean editor, all four documents and the original small
+  text preference against the pre-upgrade backup.
+* Backed up the full chip before changing the boot area. The two reads
+  used different transaction sizes. Both and the saved disk image
+  matched. Compared the original boot window, 55D9 system, files and
+  settings, the two staged volumes and the remaining 720 KiB with the
+  expected contents. Replaced 222 startup sectors in reverse order.
+  The complete 8,388,608-byte comparison passed. The Tang restarted
+  from flash with DONE, USERCODE EDFB, a mounted disc, the normal font
+  and no startup errors. The control window remained closed.

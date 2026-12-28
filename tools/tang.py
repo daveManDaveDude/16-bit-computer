@@ -140,15 +140,26 @@ foreach ($device in $usb) {
 
 def usb_pair(serial=None, timeout=3):
     """Wait briefly for both interfaces of the same board, before any SRAM load."""
+    return _usb_ready(serial, timeout, require_a=True)
+
+
+def usb_uart(serial=None, timeout=3):
+    """Select input channel B independently of the programming interface."""
+    return _usb_ready(serial, timeout, require_a=False)
+
+
+def _usb_ready(serial, timeout, *, require_a):
     dll = driver()
     until = time.monotonic() + timeout
     while True:
         devices = device_list(dll)
         try:
-            a = select_channel(devices, "A", serial)
-            selected = a[:-1].decode("ascii")
-            select_channel(devices, "B", selected)
-            return selected
+            selected = serial
+            if require_a:
+                a = select_channel(devices, "A", serial)
+                selected = a[:-1].decode("ascii")
+            b = select_channel(devices, "B", selected)
+            return b[:-1].decode("ascii")
         except NotDetected as exc:
             if time.monotonic() >= until:
                 ports = failed_usb_ports()
