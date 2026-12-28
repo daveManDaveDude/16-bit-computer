@@ -11,3 +11,6 @@ __pycache__/
 *.log
 *.tmp
 .pytest_cache/
+*.[Ww][Aa][Dd]
+# A private D16 browser bundle contains data from the local IWAD.
+D16.html

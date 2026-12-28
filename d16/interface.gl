@@ -1,0 +1,212 @@
+# A session checkpoint is one full G16 work RAM in bank 11. The selectors
+# stay on the Tang and are deliberately independent of Beacon's storage.
+proc quicksave()
+    if !health | paused | inter
+        return
+    end
+    saved = 1
+    addr(11,0)
+    store_ram()
+    say("GAME SAVED IN RAM")
+    sfx(768+snd_itemup)
+end
+
+proc quickload()
+    var i
+    if !saved
+        say("NO SAVE IN RAM")
+        return
+    end
+    addr(11,0)
+    restore_ram()
+    out(128)
+    put(level)
+    put(lines)
+    out(160)
+    for i=0 to sectors-1
+        sendsector(i)
+    end
+    buttons = 0
+    prev = 0
+    down = 0
+    jump = 0
+    mx = 0
+    command = 0
+    say("GAME LOADED")
+    sfx(768+snd_telept)
+end
+
+proc lighting()
+    var i, s, a, d, b, v, typ, low, high
+    for i=0 to effects-1
+        a = rd(level,32+i)
+        s = a & 255
+        typ = light[s]>>8
+        high = (a>>8) & 15
+        low = a>>12
+        v = high
+        b = (frame>>2) & 15
+        if typ=8
+            if b>7
+                b = 15-b
+            end
+            v = high+fx(low-high,b,3)
+        elseif (typ=1) | (typ=17)
+            if roll()<60
+                v = low
+            end
+        elseif (typ=3) | (typ=12)
+            if b & 6
+                v = low
+            end
+        elseif (typ=2) | (typ=4) | (typ=13)
+            if b & 3
+                v = low
+            end
+        end
+        light[s] = (light[s] & 0xff00) | v
+        d = mat[s] & 255
+        if (d>=flat_nukage1) & (d<=flat_nukage3)
+            d = d+1
+            if d>flat_nukage3
+                d = flat_nukage1
+            end
+            mat[s] = (mat[s] & 0xff00) | d
+        end
+        sendsector(s)
+    end
+end
+
+proc menu()
+    var side
+    if down & 1
+        menurow = (menurow+3) & 3
+    elseif down & 2
+        menurow = (menurow+1) & 3
+    end
+    side = 0
+    if down & 20
+        side = -1
+    elseif down & 40
+        side = 1
+    end
+    if side
+        if menurow=2
+            if side>0
+                menuskill = menuskill<<1
+                if menuskill>4
+                    menuskill = 1
+                end
+            else
+                menuskill = menuskill>>1
+                if !menuskill
+                    menuskill = 4
+                end
+            end
+        else
+            menurow = 1
+            menuplane = menuplane+side
+            if menuplane>9
+                menuplane = 1
+            elseif !menuplane
+                menuplane = 9
+            end
+        end
+    end
+    if down & 63
+        sfx(256+snd_pstop)
+    end
+    if down & 192
+        paused = 0
+        sfx(256+snd_swtchn)
+        if menurow
+            skill = menuskill
+            inventory()
+            start(menuplane)
+        end
+    end
+end
+
+proc centred(id,y)
+    var w
+    w = rd(0,0x1800+(id<<3))
+    stamp(id,160-(w>>1),y)
+end
+
+proc showmenu()
+    var id
+    stamp(pic_m_pause,125,13)
+    stamp(pic_m_skull1,40,45+(menurow<<4)+(menurow<<3))
+    textline("RESUME",128,51)
+    centred(pic_wilv00+menuplane-1,73)
+    id = pic_m_hurt
+    if menuskill=1
+        id = pic_m_jkill
+    elseif menuskill=4
+        id = pic_m_ultra
+    end
+    centred(id,95)
+    centred(pic_m_ngame,120)
+    stamp(pic_plate,34,34)
+    textline("ARROWS TO CHANGE    ENTER TO SELECT",37,160)
+    stamp(pic_band,0,156)
+    stamp(pic_titlepic,0,-10)
+end
+
+proc results()
+    centred(pic_wilv00+level-1,8)
+    centred(pic_wif,26)
+    textline("KILLS",65,61)
+    number(kills,201,57,0)
+    textline("/",207,62)
+    number(total,259,57,0)
+    textline("SECRETS",65,86)
+    number(found,201,82,0)
+    textline("/",207,87)
+    number(secrets,259,82,0)
+    if level=8
+        textline("EPISODE COMPLETE",86,115)
+    else
+        textline("NEXT",137,109)
+        centred(pic_wilv00+nextmap-1,125)
+    end
+    stamp(pic_plate,34,39)
+    textline("FIRE OR USE TO CONTINUE",71,163)
+    stamp(pic_band,0,160)
+    stamp(pic_wimap0,0,-10)
+end
+
+proc showmap()
+    var i, x, y, k
+    x = 160+fx(px,mapscale,15)
+    y = 81-fx(py,mapscale,15)
+    stamp(pic_arrow0+(((ang+32)>>6) & 15),x-5,y-5)
+    if mapfound
+        for i=0 to objects-1
+            k = kind[i]
+            if (k>=25) & (k<=27)
+                x = 160+fx(ax[i],mapscale,15)
+                y = 81-fx(ay[i],mapscale,15)
+                if k=25
+                    stamp(pic_stkeys0,x-3,y-2)
+                elseif k=26
+                    stamp(pic_stkeys2,x-3,y-2)
+                else
+                    stamp(pic_stkeys1,x-3,y-2)
+                end
+            end
+        end
+    end
+    textline("E1M",4,3)
+    stamp(rd(0,0x4530+level),31,3)
+    textline("KILLS",67,3)
+    number(kills,123,4,1)
+    textline("/",125,3)
+    number(total,145,4,1)
+    textline("SECRETS",171,3)
+    number(found,254,4,1)
+    textline("/",257,3)
+    number(secrets,276,4,1)
+    stamp(pic_band,0,0)
+    stamp(mapimage,0,0)
+end

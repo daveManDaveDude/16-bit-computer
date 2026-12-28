@@ -15,10 +15,11 @@ struct HdmiReceiver {
     Bits cells[4]={}, reference[2]={};
     unsigned header=0;
 
-    HdmiReceiver(unsigned mode,unsigned fault):profile(mode),inject(fault) {
+    HdmiReceiver(unsigned mode,unsigned fault,bool loadVoices=true):profile(mode),inject(fault) {
         for (auto &code:terc) code=-1;
         const unsigned symbols[]={668,611,740,738,369,286,398,316,716,313,412,710,654,625,355,707};
         for (int i=0;i<16;++i) terc[symbols[i]]=i;
+        if(!loadVoices) return; // Alternate cartridges supply their own PCM reference.
         std::FILE *f=std::fopen("build/voices.bin","rb");
         if (!f) fail("voice fixture");
         uint8_t entry[32];
@@ -54,6 +55,9 @@ struct HdmiReceiver {
                 r+=sample.r;
             }
         }
+        pcm(l,r,x,field);
+    }
+    void pcm(int l,int r,unsigned x,unsigned field) {
         if(field && (l||r)) ++audible;
         unsigned pos=samples++%192;
         const Bits control=flags(l,pos,0)|(flags(r,pos,1)<<4);

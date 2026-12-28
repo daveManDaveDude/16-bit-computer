@@ -34,6 +34,7 @@ def main():
         build("genesis-audio",args.seed)
         build("beacon",args.seed)
         build("station",args.seed)
+        check(sys.executable,"-m","d16.rtl","--seed",str(args.seed))
     print("All requested checks passed.")
 
 

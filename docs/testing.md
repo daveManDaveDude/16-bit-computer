@@ -11,26 +11,45 @@ python -m tools.fpga genesis --seed 2
 python -m tools.fpga genesis-audio --seed 2
 python -m tools.fpga beacon --seed 2
 python -m tools.fpga station --seed 2
+python -m d16.rtl --seed 2
 python -m tools.pack
 ```
 
-The first five steps can also be run as `python -m tools.verify --route`.
+The first six steps can also be run as `python -m tools.verify --route`.
 Add `--full` to run the two-generation compiler bootstrap and game build on
 the Python and RTL processors as well as the JavaScript instruction engine.
 The suite does not program a connected board. The package command checks
 every synthesis input against the manifest created by that build and compares
 the simulator ROM with the hardware initialization words. It recompiles
 the game, checks the artwork, demo and local document links, then reads
-back every compressed member. The ZIP includes the source tree and four FPGA
+back every compressed member. The ZIP includes the source tree and five FPGA
 images with their build manifests. D863 passed an HDMI 2 cold start with
 picture and effects. BDD7 has build and simulation coverage. 650B passed
 an HDMI 2 cold start with the system disc prompt, followed by a steady
 desktop and moving pointer after starting **Keyboard and Mouse.cmd**.
-55D9 boots from its own SPI system disc. See the [standalone tests](#standalone-desktop),
+55D9 boots from its own SPI system disc. E863 passed a temporary SRAM
+load and play test with 720p60 sound on HDMI 2. See the [standalone tests](#standalone-desktop),
 [USB desktop checks](#physical-desktop-check) and the separate full-board
 digital receiver below. Use `python -m tools.gallery` to render captured
 frames from the recordings and `python -m tools.serve` for local development
 on 127.0.0.1 port 7616. The game needs no server when bundled.
+
+## Optional D16 cartridge
+
+The generic circuit and unit tests build without game data. With the
+[local shareware file](d16.md), run `python -m d16.verify --episode` on
+Linux. Add `--wsl Ubuntu-24.04` on this Windows setup. Use
+`--software` to run without the CAD tools. The checks cover the game,
+NAND execution, recorded controls, ray intersections, frame store,
+SDRAM, serial reports, HDMI data and sound. This suite never opens USB.
+The [board replay](d16.md#testing-on-a-tang) is a separate, interactive test.
+
+For longer runs, generate the episode with `node d16/playtest.js --episode`
+then run `node d16/gates.js --episode` to compare the NAND processor and ISA
+at every frame. The independent receiver test is
+`python -m d16.check --audio --mode compact --recording episode`.
+Each of these runs can take hours. The two command lines exercise different
+parts of the machine. They can run while the Tang is in use.
 
 ## What agrees
 

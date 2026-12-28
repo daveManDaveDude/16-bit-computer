@@ -1,0 +1,606 @@
+# Hitscan weapons, projectiles, blast damage and enemy behaviour.
+const shots = 10
+var bx[shots], by[shots], bz[shots], vx[shots], vy[shots], vz[shots], life[shots], ball[shots]
+var victim, reach, accuracy, radius, muzzle, angry, shotid
+
+proc hit(i,amount)
+    var k, link, die
+    if hp[i]<=0
+        return
+    end
+    k = kind[i]
+    hp[i] = hp[i]-amount
+    if hp[i]>0
+        if k!=7
+            if (roll()<140) | (k<3)
+                state[i] = (state[i] & 7) | 56 | (3<<8)
+                sfx(512+snd_dmpain)
+            else
+                state[i] = state[i] | 8
+            end
+        end
+        return
+    end
+    hp[i] = 0
+    if k=7
+        return
+    end
+    kills = kills+1
+    if k<3
+        die = snd_podth1
+        if objects<448
+            ax[objects] = ax[i]
+            ay[objects] = ay[i]
+            asec[objects] = asec[i]
+            if k=1
+                kind[objects] = 8
+            else
+                kind[objects] = 21
+            end
+            objects = objects+1
+        end
+    elseif k=3
+        die = snd_bgdth1
+    elseif k=6
+        die = snd_brsdth
+        bosses = bosses-1
+        if !bosses & (level=8)
+            jobs(bossjob)
+        end
+    else
+        die = snd_sgtdth
+    end
+    sfx(512+die)
+end
+
+proc blast(x,y,z)
+    var i, distance, dx, dy
+    dx = px-x
+    dy = py-y
+    distance = range(dx,dy)
+    if distance<256
+        if sight(x,y,z,dx,dy,eye-z)
+            damage(128-(distance>>1))
+        end
+    end
+    for i=0 to actors-1
+        if hp[i]>0
+            dx = ax[i]-x
+            dy = ay[i]-y
+            if (mag(dx)<256) & (mag(dy)<256)
+                distance = range(dx,dy)
+                if distance<256
+                    if sight(x,y,z,dx,dy,floor[asec[i]]+24-z)
+                        hit(i,128-(distance>>1))
+                    end
+                end
+            end
+        end
+    end
+end
+
+proc slot(k,x,y,z,ttl)
+    var i
+    for i=0 to shots-1
+        if !life[i]
+            life[i] = ttl
+            ball[i] = k
+            bx[i] = x
+            by[i] = y
+            bz[i] = z<<4
+            return i
+        end
+    end
+    return -1
+end
+
+proc puff(blood)
+    var n, i, t
+    if blood>=0
+        slot(5,ax[blood]-sar(co,8),ay[blood]-sar(sn,8),floor[asec[blood]]+32,5)
+        return
+    end
+    n = ray(px,py,co,sn)
+    for i=0 to n-1
+        wall(i)
+        if ((flags>>8) & 3)=3
+            trigger()
+        end
+        if !openat(eye-8)
+            t = fraction-14
+            if (t>0) & (t<reach)
+                slot(4,px+fx(co,t,13),py+fx(sn,t,13),eye-8,5)
+            end
+            break
+        end
+    end
+end
+
+proc aimshot(limit,spread)
+    var i, d, x, y, side, r
+    victim = -1
+    reach = limit
+    for i=0 to actors-1
+        if hp[i]>0
+            x = ax[i]-px
+            y = ay[i]-py
+            d = fx(co,x,13)+fx(sn,y,13)
+            if (d>0) & (d<reach)
+                side = mag(fx(sn,x,13)-fx(co,y,13))
+                r = 42+(d>>spread)
+                if (kind[i]>=4) & (kind[i]<7)
+                    r = r+16
+                end
+                if side<r
+                    if sight(px,py,eye-8,x,y,floor[asec[i]]+32-eye)
+                        reach = d
+                        victim = i
+                    end
+                end
+            end
+        end
+    end
+end
+
+# Angle to a vector using the octant lookup. Keep the division 16-bit.
+proc bearing(x,y)
+    var a, b, theta, q
+    a = mag(x)
+    b = mag(y)
+    while (a>255) | (b>255)
+        a = a>>1
+        b = b>>1
+    end
+    if a=b
+        theta = 128
+    elseif a>b
+        q = (b<<8)/a
+        theta = rd(0,0x4600+q)
+    else
+        q = (a<<8)/b
+        theta = 256-rd(0,0x4600+q)
+    end
+    if x<0
+        theta = 512-theta
+    end
+    if y<0
+        theta = -theta
+    end
+    return theta & 1023
+end
+
+proc missile(k,x,y,z,dir,dz,dist,speed)
+    var i, n, slope
+    i = slot(k,x,y,z,120)
+    if i<0
+        return
+    end
+    vx[i] = fx(sine(dir+256),speed,13)
+    vy[i] = fx(sine(dir),speed,13)
+    n = dist/speed
+    if !n
+        n = 1
+    end
+    slope = (mag(dz)<<4)/n
+    if dz<0
+        slope = -slope
+    end
+    vz[i] = slope
+end
+
+proc detonate(i)
+    var z
+    z = sar(bz[i],4)
+    life[i] = 6
+    if ball[i]=1
+        ball[i] = 6
+        sfx(512+snd_rxplod)
+        blast(bx[i],by[i],z)
+    else
+        ball[i] = ball[i]+5
+        sfx(512+snd_firxpl)
+    end
+end
+
+proc fly()
+    var i, j, x, y, z, zn, k, blocked, damage1
+    for i=0 to shots-1
+        if life[i]
+            life[i] = life[i]-1
+            k = ball[i]
+            if k>3
+                bz[i] = bz[i]+8
+                continue
+            end
+            x = bx[i]+vx[i]
+            y = by[i]+vy[i]
+            z = sar(bz[i],4)
+            zn = sar(bz[i]+vz[i],4)
+            blocked = !sight(bx[i],by[i],z,vx[i],vy[i],zn-z)
+            if !blocked
+                bx[i] = x
+                by[i] = y
+                bz[i] = bz[i]+vz[i]
+                if k=1
+                    for j=0 to actors-1
+                        if hp[j]>0
+                            if mag(ax[j]-x)<64
+                                if (mag(ay[j]-y)<64) & (mag(floor[asec[j]]+28-zn)<36)
+                                    hit(j,60+(roll() & 95))
+                                    blocked = 1
+                                    break
+                                end
+                            end
+                        end
+                    end
+                elseif (mag(px-x)<44) & (mag(py-y)<44) & (mag(floor[psec]+28-zn)<34)
+                    damage1 = 3+(roll() & 15)
+                    if k=3
+                        damage1 = 10+(roll() & 47)
+                    end
+                    damage(damage1)
+                    blocked = 1
+                end
+            end
+            if blocked
+                detonate(i)
+            end
+        end
+    end
+end
+
+proc ammoid(id)
+    if id=3
+        return 1
+    elseif id=5
+        return 3
+    end
+    return 0
+end
+
+proc weapon()
+    var id, power1, sound, limit, spread, dz, index
+    id = (buttons>>9) & 7
+    if (id>=1) & (id<=6)
+        if (id=1) & ((weapons & 64)!=0) & (gun!=6)
+            id = 6
+        end
+        if weapons & (1<<id)
+            want = id
+        end
+    end
+    if shootdelay
+        if (gun=3) & (shootdelay=11)
+            sfx(snd_sgcock)
+        end
+        return
+    end
+    if want!=gun
+        gun = want
+        switching = 3
+    end
+    if switching
+        switching = switching-1
+        return
+    end
+    if !(buttons & 64)
+        return
+    end
+    if (gun>1) & (gun<6)
+        index = ammoid(gun)
+        if !ammo[index]
+            if ((weapons & 8)!=0) & (ammo[1]!=0)
+                want = 3
+            elseif ammo[0]
+                want = 2
+            elseif weapons & 64
+                want = 6
+            else
+                want = 1
+            end
+            say("OUT OF AMMO")
+            return
+        end
+        ammo[index] = ammo[index]-1
+    end
+    noise = 42
+    limit = 5400
+    spread = 6
+    power1 = 5+(roll() & 15)
+    flashgun = 2
+    if gun=2
+        sound = snd_pistol
+        shootdelay = 5
+        kick = 5
+    elseif gun=3
+        sound = snd_shotgn
+        shootdelay = 18
+        kick = 16
+        power1 = 47+(roll() & 63)
+        spread = 4
+    elseif gun=4
+        sound = snd_pistol
+        shootdelay = 2
+        kick = 2
+        flashgun = 1
+    elseif gun=5
+        sound = snd_rlaunc
+        shootdelay = 11
+        kick = 8
+        flashgun = 4
+    else
+        limit = 144
+        spread = 2
+        flashgun = 0
+        if gun=6
+            sound = snd_sawful
+            kick = 3
+            power1 = power1+9
+        else
+            sound = snd_punch
+            kick = 8
+        end
+        shootdelay = kick
+    end
+    if flashgun
+        shine = 4
+    end
+    sfx(sound)
+    aimshot(limit,spread)
+    if gun=5
+        dz = 0
+        if victim>=0
+            dz = floor[asec[victim]]+36-eye
+        end
+        missile(1,px,py,eye-8,ang,dz,reach,72)
+    else
+        if victim>=0
+            if gun=3
+                if reach>1100
+                    power1 = power1>>1
+                end
+            end
+            hit(victim,power1)
+        end
+        puff(victim)
+    end
+end
+
+
+# The low three bits are the facing octant. Bit 3 wakes an actor.
+# Bits 4..6 select an animation, and the high byte is a countdown.
+proc octant(x,y)
+    var a, b, dir
+    a = mag(x)
+    b = mag(y)
+    dir = 1
+    if b<(a>>1)
+        dir = 0
+    elseif a<(b>>1)
+        dir = 2
+    end
+    if x<0
+        dir = 4-dir
+    end
+    if y<0
+        dir = -dir
+    end
+    return dir & 7
+end
+
+proc monsterstep(i,dir,speed)
+    var n, j, dx, dy, x, y, s, ahead, near, limit, hx, hy
+    x = ax[i]
+    y = ay[i]
+    s = asec[i]
+    hx = sine((dir<<7)+256)
+    hy = sine(dir<<7)
+    dx = fx(hx,speed,13)
+    dy = fx(hy,speed,13)
+    near = range(x+dx-px,y+dy-py)
+    if near<68
+        return 0
+    end
+    ahead = speed+24
+    n = ray(x,y,fx(hx,ahead,13),fx(hy,ahead,13))
+    for j=0 to n-1
+        wall(j)
+        if !passable(s,2)
+            if (flags & 0x1f00)=256
+                if jobptr
+                    if rd(level,jobptr)=1
+                        jobs(jobptr)
+                    end
+                end
+            end
+            return 0
+        end
+        if fx(fraction,ahead,13)<=speed
+            s = side2
+        end
+    end
+    ax[i] = x+dx
+    ay[i] = y+dy
+    asec[i] = s
+    state[i] = (state[i] & 0xfff8) | dir
+    return 1
+end
+
+proc attack(i,k,d)
+    var a, b, x, y, z, direction, chance, delay, speed, amount
+    x = ax[i]
+    y = ay[i]
+    z = floor[asec[i]]+32
+    a = px-x
+    b = py-y
+    delay = 19+(roll() & 15)
+    if k=6
+        delay = 14
+    end
+    state[i] = (state[i] & 7) | 40 | (3<<8) | (delay<<8)
+    if !sight(x,y,z,a,b,eye-z)
+        return
+    end
+    if k<=2
+        chance = 174-(d>>4)
+        if invisible
+            chance = chance>>2
+        end
+        soundenemy(k)
+        if roll()<chance
+            amount = 3+(roll() & 7)
+            if k=2
+                amount = amount+(roll() & 15)
+            end
+            damage(amount)
+        end
+    elseif d<132
+        sfx(512+snd_claw)
+        amount = 4+(roll() & 15)
+        if k=6
+            amount = amount+14
+        end
+        damage(amount)
+    elseif (k=3) | (k=6)
+        direction = bearing(a,b)
+        if invisible
+            direction = direction+sar(roll()-128,1)
+        end
+        speed = 34
+        if k=6
+            speed = 52
+        end
+        sfx(512+snd_firsht)
+        missile(2+(k=6),x,y,z,direction,eye-5-z,d,speed)
+    end
+end
+
+proc soundenemy(k)
+    if k=1
+        sfx(512+snd_pistol)
+    else
+        sfx(512+snd_shotgn)
+    end
+end
+
+proc chase(i,k,x,y,d)
+    var mode, dir, z, speed, angle1, canfire
+    dir = octant(x,y)
+    mode = state[i] & 112
+    if (state[i]>>8)>0
+        state[i] = state[i]-256
+        if mode=16
+            if (state[i]>>8)=0
+                attack(i,k,d)
+            end
+            return
+        elseif mode=48
+            if (state[i]>>8)=0
+                state[i] = 8 | dir
+            end
+            return
+        elseif mode=32
+            state[i] = state[i] & 0xff0f
+            return
+        end
+    end
+    if (state[i]>>8)=0
+        canfire = (d<121) | (((k<=3) | (k=6)) & (d<2700) & (roll()<90))
+        if canfire
+            z = floor[asec[i]]+32
+            if sight(ax[i],ay[i],z,x,y,eye-z)
+                state[i] = dir | 24 | (5<<8)
+                return
+            end
+        end
+        state[i] = dir | 8 | (4<<8)
+    end
+    if (d>=78) & (((frame+i) & 1)=0)
+        speed = 18
+        if (k=4) | (k=5)
+            speed = 32
+        end
+        if !monsterstep(i,dir,speed)
+            if (i+(frame>>4)) & 1
+                angle1 = dir+1
+            else
+                angle1 = dir-1
+            end
+            monsterstep(i,angle1 & 7,speed)
+        end
+    end
+end
+
+proc enemies()
+    var i, k, x, y, z, d, dir, delta
+    for i=0 to actors-1
+        k = kind[i]
+        if hp[i]<=0
+            if k=7
+                if hp[i]=0
+                    sfx(512+snd_barexp)
+                    blast(ax[i],ay[i],floor[asec[i]]+20)
+                elseif hp[i]<= -9
+                    kind[i] = 0
+                end
+            end
+            if hp[i]> -24
+                hp[i] = hp[i]-1
+            end
+            continue
+        end
+        if k=7
+            continue
+        end
+        if !(state[i] & 8)
+            if (i+frame) & 7
+                continue
+            end
+        end
+        x = px-ax[i]
+        y = py-ay[i]
+        d = range(x,y)
+        if d>3900
+            continue
+        end
+        if state[i] & 8
+            chase(i,k,x,y,d)
+        else
+            dir = octant(x,y)
+            delta = (dir-state[i]+2) & 7
+            if (delta<=4) | (d<168) | noise
+                z = floor[asec[i]]+34
+                if sight(ax[i],ay[i],z,x,y,eye-z)
+                    state[i] = dir | 8 | (8<<8)
+                    if k<3
+                        sfx(512+snd_posit1)
+                    elseif k=3
+                        sfx(512+snd_bgsit1)
+                    elseif k=6
+                        sfx(512+snd_brssit)
+                    else
+                        sfx(512+snd_sgtsit)
+                    end
+                end
+            end
+        end
+    end
+end
+
+proc resetcombat()
+    var i
+    for i=0 to shots-1
+        life[i] = 0
+    end
+    victim = -1
+    reach = 0
+    noise = 0
+    grin = 0
+    want = gun
+    flashgun = 0
+    switching = 0
+    shootdelay = 0
+    pickupcount = 0
+    deadtime = 0
+    grace = 0
+end

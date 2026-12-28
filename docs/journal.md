@@ -859,3 +859,176 @@ without registering a proprietary tool licence.
   on the cold-started board. The click selected slot 2. Forge read 18
   tokens, produced all five expected words and returned 02026. No UART
   reports were rejected. Reconnecting the input window kept Beacon running.
+
+### 28 December 2026 · A cartridge for the G16
+
+* Started from the owner's local shareware IWAD. The graphics, maps and
+  effects already fit alongside the two picture buffers in 8 MiB. The G16
+  has only 4,096 local words, so I put the working set there and exposed
+  external RAM through a bank selector and an incrementing word pointer.
+  The cartridge uses 3,918 local words and 9,682 program words. The PC
+  assembles the game and prepares the media. After the load, gameplay
+  continues with the PC input window closed.
+* Kept collision, monster logic, weapons, triggers and the display lists in
+  Glimmer. The CPU and painter share the ray hardware. Sorted intersections
+  let a ray pass through several openings in a scene. The renderer stores
+  four pixels down each column in one SDRAM word. Scanout fetches 320
+  words into the next strip while the current one is on screen.
+* A simulation with an intact frame signature still showed the wrong
+  pixels. The scanout address used the wrong high bits. The two 64 KiB
+  pages start at byte offsets 7C0000 and 7D0000. The 21-bit **word**
+  address needs a six-bit prefix of 3E, the page bit and 14 offset bits.
+  We now check the picture after the scanout and HDMI logic too.
+* Restoring a snapshot would overwrite any ordinary Glimmer loop counter.
+  Used two short sequences of raw G16 words to keep the counter in X
+  throughout. A test fills all 4,096 words with distinct values, erases
+  the RAM between calls and checks the whole result and both stack depths.
+  The save slot is in SDRAM bank 11. The menu test changes both map and
+  skill before restoring each of 27 checkpoints. It compares the geometry,
+  sector cache and picture. The confirmation text differs on purpose.
+  After 40 more inputs it compares every pixel including the message area.
+  The busiest starting map had 439 objects and 201 actors.
+* A partial transfer must restart at the original offset. The loader
+  checks the write cursor, then uses a separate read command and CRC-32.
+  A failure retries at a lower debug clock. Tested a short write, corrupted
+  readback and an interrupted USB transfer. D16 has no flash pins.
+* Walking the whole episode exposed two progression failures. The trap in
+  Central Processing needs the doors for specials 16 and 76 to reopen
+  after 600 game ticks. The ending in Phobos Anomaly needs the type 11
+  floor to leave the player alive at 10 health so the exit can trigger.
+  The recorded route reaches both by playing the game, including the
+  fork through the secret level. The recordings contain only controls.
+
+### 28 December 2026 · Playing and checking all nine maps
+
+* Ran the complete route on the Tang in image 4B46 with a USB report
+  paced by each new game frame. All 11,088 frame-store signatures matched
+  the simulator. The board took 588.6 seconds, averaging 18.84 fps.
+  Of those frames, 8,619 took three 60 Hz scans, 2,169 took four,
+  242 took two and 58 took five. The last state showed no bosses and
+  10 health. The 603-frame Hangar route on E863 took 29.2 seconds and
+  carried 87 health and 28 bullets into Nuclear Plant.
+* Checked the recordings against the hardware signatures again with
+  SHA-256 over consecutive little-endian 32-bit words. Kept just those
+  two digests in the source alongside the input recordings. The release
+  includes the generic circuit. Generated media, local HTML, photographs
+  of the game, the WAD and generated cartridge files stay out of the ZIP.
+* For the CPU, recorded the I/O transactions of the instruction model,
+  ran the synchronous RTL with its own fetch and data phases and evaluated
+  the NAND equations on each retirement. Computing 64 independent trials
+  in the bits of a host word made all 509,295,600 transitions practical.
+  All 58,984,986 device transfers and 11,088 processor-state comparisons
+  passed. A separate short run drives a NAND machine directly, including
+  save and load. These tests have different coverage from a real TV.
+
+### 28 December 2026 · Following a whole-screen interruption
+
+* On HDMI 2 the owner could play and hear the pistol and doors. Both sound
+  and picture briefly disappeared during play, even with matching internal
+  pictures. E863 kept the link monitor and allowed timing changes at
+  vertical blank. Moving the data islands from profile 8E to 86 reduced
+  how often the owner saw the problem. It did not eliminate it.
+* Compared the physical clock networks. In E863 one direct PLL branch
+  served the divider and another served the four serializers. CA6D uses
+  one HCLK input for all five. Checked each edge in the device graph and
+  the final routed net and clock selection on all four serializers. Only
+  43 configuration bits changed. The clean build was byte-identical to
+  the image loaded in temporary SRAM. The loader requests held profile
+  86 and checks both the mode and audio bit before starting the game.
+* The estimated clock limits on this layout are 73.17 MHz for the 27 MHz
+  system and 106.75 MHz for the 74.25 MHz picture. The design uses 10,020
+  LUT4s and 41 of 46 block RAMs. Those estimates do not cover the cable,
+  analog signal or TV receiver. The owner's HDMI observations are a
+  separate acceptance test.
+
+* Checked the input path from the 27 MHz pin to the right PLL against
+  Beacon 650B and 55D9 in the device database. Both it and the pixel
+  paths to the four I/O blocks were identical. The clock pair at X23
+  can use high-speed output 0 or 2. All three data pairs can use 1 or 3.
+  A single output wire cannot reach all four. CA6D joins the branches
+  at their input. For the device limits and board connections see the
+  [Gowin switching tables](https://cdn.gowinsemi.com.cn/DS226E.pdf#page=47)
+  and [Sipeed HDMI pin assignment](https://github.com/sipeed/TangNano-20K-example/blob/main/hdmi/src/hdmi.cst).
+* The longer Hangar test streamed one neutral frame and 603 control
+  frames through RTL. The receiver checked 1,347,473 HDMI packets,
+  1,402,400 stereo sample pairs and 1,613,721,600 active game pixels.
+  The system read 66,153,715 SDRAM words and wrote 8,963,999. Kept
+  only three reference frames at once so a full episode does not
+  need several gigabytes of temporary images.
+* A full episode lasts longer than the signed 32-bit cycle counter in
+  the test SDRAM. Widened the simulation clock and refresh timestamp to
+  64 bits. Also made the receiver acknowledge the link before boot, check
+  every USB report and predict each mixer memory request from the effect
+  commands. If an effect arrives partway through mixing, the reference
+  considers whether that voice has already fetched its sample.
+
+### 28 December 2026 · Testing from a clean archive
+
+* The GPU test passed in the development folder but failed after extracting
+  the release into an empty directory. Verilator reported that the horizon
+  and reciprocal ROMs were missing. Synthesis had left them in the main
+  build. Moved their generation ahead of the standalone GPU test and added
+  a specific diagnostic for either missing table. The bitstream embeds
+  both tables and did not need a change.
+* The inspector originally sampled just SHOW during play. Added a switch
+  for continuous operation on the NAND network. Its OUT, PUT and SHOW
+  pins now control the cartridge directly. Small batches yield back to
+  the browser between instructions. The test disables the instruction
+  interpreter, stops partway through a frame, steps a gate instruction
+  with propagation delays, finishes the frame and switches execution
+  mode during another frame. Both resulting pictures must match.
+
+* The next clean extract passed the unit tests, menu and checkpoint tests,
+  both recordings, browser logic, processor checks, standalone GPU and
+  26 complete system cases at each of 86, 87, 8E and 8F. The browser
+  logic test runs the bundled scripts with a simulated DOM and clock.
+
+### 28 December 2026 · Returning to the desktop's HDMI timing
+
+* CA6D still dropped both picture and sound on HDMI 2. The owner saw
+  interruptions with 86, with two packets per line at 87 and with no
+  audio packets at all in video-only mode. The audio schedule alone
+  could not explain the failure. Moving the clock divider onto the data
+  lanes' high-speed branch in 4A6D also left occasional interruptions.
+* The owner reseated the cable and reported a steady Beacon desktop.
+  The desktop editor was marked changed. Before leaving it we took a
+  local recovery copy, then checked the editor text again against both
+  the copy and the saved file. All three matched. The text stays local.
+* Tried the left PLL with C274 at 720p60. That produced an almost
+  continuously black TV even though the game kept responding over USB.
+  A separate 576p50 experiment passed the receiver on the bench. We
+  kept the TV at 720p because the owner wanted Beacon's working timings.
+* Compared the **actual routed nets** of E863 and Beacon 55D9 in
+  nextpnr's device database. They use the same 27 MHz input path, PLL
+  settings, 74.25 MHz pixel and 371.25 MHz serializer feeds, all 30 data
+  paths, launch clocks, serializer resets and differential output settings.
+  All 89 comparisons matched. The 90th, the route from PLL lock to divider
+  reset, differs at startup. An experimental 16B0 layout matched all 90
+  offline. There was no reason to replace a working session to try it.
+* Returned to E863 on the same cable with Beacon's normal 8E schedule.
+  All six quiet HDMI signatures agreed. The owner confirmed steady
+  picture and sound while playing on HDMI 2. The cable had also been
+  reseated since the earlier E863 run, so this test cannot identify
+  a single cause. Keep E863 and 8E as the defaults. Compare the other
+  clock tree only on explicit request. Startup flash stayed at 55D9.
+* A fresh synthesis and seed 2 route produced the same E863 bitstream,
+  byte for byte. The build now traces the paths above in the device
+  database and checks all 90 before packing. At game frame 10,940 the
+  live board had accepted 7,178 input reports and rejected none. The
+  six quiet signatures still matched with no missed strip deadlines.
+
+### 28 December 2026 · Testing other ways to play
+
+* The recorded route finishes without dying. A separate trial using
+  ordinary controls and seeded turns crossed a 16-bit tick rollover,
+  with 116 deaths and returns to play. Added a reproducible version to
+  `d16/skills.js --endurance` after its 27 checkpoint tests. Starting
+  from that different machine state, it checked 67,686 more frames,
+  81 saves, 80 load requests, 115 deaths and 115 respawns. Maximum
+  occupancy was 1,578 of 2,048 segments and 49 of 64 intersections.
+* On Windows a direct write to the existing ZIP once failed. The
+  packager now builds beside that file, checks every member, then
+  replaces it. Injecting a one-bit error into the readback of cart.fs
+  left the previous ZIP intact. A clean repeat matched byte for byte.
+  A checkout into a path containing spaces recovered E863 from the
+  release and rebuilt identical local media, program and browser page.

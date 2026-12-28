@@ -1,0 +1,492 @@
+# Geometry, moving sectors and triggers. The CPU sees every crossed linedef
+# in distance order, including two-sided walls and hidden switches.
+var hitline, side1, side2, flags, fraction, jobptr, hitback
+var moving, zone[24], motion[24], target[24], wait[24], spent[85]
+var notice, ntics, nextmap, inter, messagex, leveltime, exitreason
+var bob, fall, flashing, invuln, invisible, power, backpack, mapfound
+
+proc say(text)
+    notice = text
+    ntics = 38
+end
+
+proc roll()
+    rng = fx(rng,25173,0)+13849
+    return rng>>8
+end
+
+proc range(dx,dy)
+    dx = mag(dx)
+    dy = mag(dy)
+    if dx>dy
+        return dx+(dy>>1)
+    end
+    return dy+(dx>>1)
+end
+
+proc ray(x,y,dx,dy)
+    out(144)
+    put(x)
+    put(y)
+    put(dx)
+    put(dy)
+    return port(161)
+end
+
+proc wall(i)
+    var id, p, pair
+    id = port(1024+i)
+    fraction = port(1088+i)
+    hitback = id<0
+    hitline = id & 2047
+    p = 0x100+(hitline<<4)
+    pair = rd(level,p+5)
+    if hitback
+        side1 = pair>>8
+        side2 = pair & 255
+    else
+        side1 = pair & 255
+        side2 = pair>>8
+    end
+    addr(level,p+14)
+    flags = input()
+    jobptr = input()
+end
+
+proc openat(z)
+    if (side2=255) | (side1=255)
+        return 0
+    end
+    return (z>=floor[side2]) & (z<ceil[side2]) & (z>=floor[side1]) & (z<ceil[side1])
+end
+
+proc sight(x,y,z,dx,dy,dz)
+    var n, i
+    n = ray(x,y,dx,dy)
+    for i=0 to n-1
+        wall(i)
+        if !openat(z+fx(dz,fraction,13))
+            return 0
+        end
+    end
+    return 1
+end
+
+proc resetworld()
+    var i
+    for i=0 to 84
+        spent[i] = 0
+    end
+    moving = 0
+    nextmap = 0
+    inter = 0
+    ntics = 0
+    leveltime = 0
+    exitreason = 0
+    bob = 0
+    fall = 0
+    invuln = 0
+    invisible = 0
+    power = 0
+    mapfound = 0
+end
+
+proc finish(secret)
+    exitreason = secret
+    nextmap = level+1
+    if secret
+        nextmap = 9
+    elseif level=9
+        nextmap = 4
+    elseif level=8
+        nextmap = 1
+    end
+    inter = 1
+    sfx(256+snd_swtchn)
+end
+
+proc schedule(s,op,dest,param)
+    var i, what
+    what = op & 255
+    if what=7
+        px = dest
+        py = param
+        psec = s
+        ang = (op>>8)<<7
+        aim()
+        gold = 8
+        sfx(256+snd_telept)
+        return
+    elseif what=6
+        light[s] = 11
+        sendsector(s)
+        return
+    end
+    for i=0 to moving-1
+        if zone[i]=s
+            if (motion[i]=3) & ((what=1) | (what=2))
+                motion[i] = what
+                target[i] = dest
+                sfx(256+snd_doropn)
+            end
+            return
+        end
+    end
+    if moving>=24
+        return
+    end
+    i = moving
+    if what=4
+        param = floor[s]
+        sfx(256+snd_pstart)
+    elseif what=5
+        sfx(256+snd_pstart)
+    elseif what=3
+        # Crossing a 16 or 76 closes a trap for thirty seconds. Preserve
+        # the original ceiling separately from an ordinary door closing.
+        what = 6
+        param = ceil[s]
+        sfx(256+snd_dorcls)
+    else
+        sfx(256+snd_doropn)
+    end
+    zone[i] = s
+    motion[i] = what
+    target[i] = dest
+    wait[i] = param
+    moving = moving+1
+end
+
+proc jobs(p)
+    var n, i, s, op, dest, param
+    n = rd(level,p+1)
+    p = p+2
+    for i=0 to n-1
+        addr(level,p)
+        s = input()
+        op = input()
+        dest = input()
+        param = input()
+        schedule(s,op,dest,param)
+        p = p+4
+    end
+end
+
+proc trigger()
+    var key, special, i, bit, many
+    if !jobptr
+        return
+    end
+    key = flags>>10
+    if key & ~cards
+        if key=1
+            say("YOU NEED THE BLUE KEY")
+        elseif key=2
+            say("YOU NEED THE RED KEY")
+        else
+            say("YOU NEED THE YELLOW KEY")
+        end
+        sfx(256+snd_noway)
+        return
+    end
+    special = rd(level,jobptr)
+    if (special=11) | (special=51)
+        finish(special=51)
+        return
+    end
+    many = (special=1) | (special=26) | (special=27) | (special=28) | (special=46) | (special=62) | (special=63) | (special=70) | (special>=76)
+    i = hitline>>4
+    bit = 1 << (hitline & 15)
+    if spent[i] & bit
+        return
+    end
+    if !many
+        spent[i] = spent[i] | bit
+    end
+    jobs(jobptr)
+end
+
+proc movers()
+    var i, s, op, dest, v, speed, finished, j
+    i = 0
+    while i<moving
+        s = zone[i]
+        op = motion[i]
+        dest = target[i]
+        if op>=8
+            wait[i] = wait[i]-1
+            if !wait[i]
+                if op=8
+                    motion[i] = 3
+                    wait[i] = ceil[s]
+                    sfx(256+snd_dorcls)
+                elseif op=10
+                    motion[i] = 2
+                    sfx(256+snd_doropn)
+                else
+                    motion[i] = 5
+                    sfx(256+snd_pstart)
+                end
+            end
+            i = i+1
+            continue
+        end
+        if op=6
+            op = 3
+        end
+        speed = 5
+        v = ceil[s]
+        if op>=4
+            v = floor[s]
+            speed = 3
+            if (op=4) | (wait[i]=0)
+                speed = 6
+            end
+        end
+        if mag(v-dest)<=speed
+            v = dest
+        elseif v<dest
+            v = v+speed
+        else
+            v = v-speed
+        end
+        if op<4
+            if (op=3) & (psec=s) & (v<floor[s]+56)
+                if motion[i]=6
+                    motion[i] = 2
+                else
+                    motion[i] = 1
+                end
+                target[i] = wait[i]
+                if target[i]<=ceil[s]
+                    target[i] = ceil[s]+12
+                end
+                sfx(256+snd_doropn)
+                i = i+1
+                continue
+            end
+            ceil[s] = v
+        else
+            if (psec=s) & (v>ceil[s]-56)
+                i = i+1
+                continue
+            end
+            floor[s] = v
+        end
+        finished = 0
+        if v=dest
+            if op=1
+                motion[i] = 8
+                wait[i] = 76
+                target[i] = floor[s]
+            elseif motion[i]=6
+                motion[i] = 10
+                target[i] = wait[i]
+                wait[i] = 600
+            elseif op=4
+                motion[i] = 9
+                target[i] = wait[i]
+                wait[i] = 52
+                sfx(256+snd_pstop)
+            else
+                if op=5
+                    if wait[i]
+                        mat[s] = (mat[s] & 0xff00) | (mat[wait[i]-1] & 255)
+                        light[s] = light[s] & 15
+                    end
+                    sfx(256+snd_pstop)
+                end
+                finished = 1
+            end
+        end
+        sendsector(s)
+        if finished
+            moving = moving-1
+            zone[i] = zone[moving]
+            motion[i] = motion[moving]
+            wait[i] = wait[moving]
+            target[i] = target[moving]
+        else
+            i = i+1
+        end
+    end
+end
+
+proc use()
+    var i, n
+    n = ray(px,py,fx(co,152,13),fx(sn,152,13))
+    for i=0 to n-1
+        wall(i)
+        if ((flags>>8) & 3)=1
+            trigger()
+            return
+        end
+        if !openat(eye)
+            sfx(256+snd_noway)
+            return
+        end
+    end
+end
+
+
+proc passable(s,monster)
+    if (side1=255) | (side2=255) | (flags & (1+monster))
+        return 0
+    end
+    if (floor[side2]-floor[s]>24) | (ceil[side2]-floor[s]<56)
+        return 0
+    end
+    if (ceil[side2]-floor[side2]<56) | (ceil[side1]-floor[side2]<56)
+        return 0
+    end
+    if (monster!=0) & (floor[s]-floor[side2]>24)
+        return 0
+    end
+    return 1
+end
+
+proc lane(x,y,dx,dy)
+    var i, n, s
+    n = ray(x,y,dx,dy)
+    s = psec
+    for i=0 to n-1
+        wall(i)
+        if !passable(s,0)
+            return 0
+        end
+        s = side2
+    end
+    return 1
+end
+
+proc walkaxis(dx,dy)
+    var tx,ty,bx,by,i,n,s,x,y,k,b
+    tx = dx
+    ty = dy
+    bx = 0
+    by = 0
+    if dx
+        by = 20
+        if dx>0
+            tx = tx+24
+        else
+            tx = tx-24
+        end
+    else
+        bx = 20
+        if dy>0
+            ty = ty+24
+        else
+            ty = ty-24
+        end
+    end
+    if !lane(px,py,tx,ty)
+        return 0
+    end
+    if !lane(px+bx,py+by,tx,ty)
+        return 0
+    end
+    if !lane(px-bx,py-by,tx,ty)
+        return 0
+    end
+    x = px+dx
+    y = py+dy
+    for i=0 to actors-1
+        if hp[i]>0
+            if mag(ax[i]-x)<64
+                if mag(ay[i]-y)<64
+                    b = range(ax[i]-x,ay[i]-y)
+                    if (b<62) & (b<range(ax[i]-px,ay[i]-py)) & (mag(floor[asec[i]]-floor[psec])<52)
+                        return 0
+                    end
+                end
+            end
+        end
+    end
+    n = ray(px,py,dx,dy)
+    px = x
+    py = y
+    for i=0 to n-1
+        wall(i)
+        s = side2
+        if s!=255
+            fall = fall+floor[psec]-floor[s]
+            psec = s
+        end
+        if ((flags>>8) & 3)=2
+            trigger()
+            if (px!=x) | (py!=y)
+                fall = 0
+                break
+            end
+        end
+    end
+    return 1
+end
+
+proc walkplayer()
+    var f, s, speed, turn, dx, dy
+    running = (buttons>>8) & 1
+    speed = 26+(running<<4)
+    turn = 18+(running<<3)
+    if buttons & 4
+        ang = ang+turn
+    end
+    if buttons & 8
+        ang = ang-turn
+    end
+    ang = ang-mx
+    aim()
+    f = (buttons & 1)-((buttons>>1) & 1)
+    s = ((buttons>>5) & 1)-((buttons>>4) & 1)
+    if f & s
+        speed = speed-8-(running<<2)
+    end
+    if f | s
+        if f
+            if f<0
+                f = -speed
+            else
+                f = speed
+            end
+        end
+        if s
+            if s<0
+                s = -speed
+            else
+                s = speed
+            end
+        end
+        dx = fx(co,f,13)+fx(sn,s,13)
+        dy = fx(sn,f,13)-fx(co,s,13)
+        if dx
+            walkaxis(dx,0)
+        end
+        if dy
+            walkaxis(0,dy)
+        end
+        walk = walk+61+(running<<4)
+        bob = fx(sine(walk),7,13)
+    else
+        bob = sar(bob,1)
+        if bob=-1
+            bob = 0
+        end
+    end
+    if fall>35
+        fall = 35
+    elseif fall< -16
+        fall = -16
+    end
+    eye = floor[psec]+41+fall+(mag(bob)>>2)
+    if eye>=ceil[psec]
+        eye = ceil[psec]-1
+    end
+    fall = sar(fall,1)
+    if fall=-1
+        fall = 0
+    end
+    if down & 128
+        use()
+    end
+end

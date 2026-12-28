@@ -412,6 +412,14 @@ def main():
         serial=usb_pair(args.serial)
         with connect(serial,wait_startup=True) as board:
             version=board.ask(0x5004)[5:]
+        if version[-1]==0xd016:
+            # The wider cartridge scan keeps the 128-bit Genesis prefix.
+            # attach checks the complete signature before sending any input.
+            if args.folder:
+                raise OSError("D16 uses controls only. Reconnect without a folder.")
+            from d16.controls import attach
+            attach(serial,test=args.check)
+            return
         if version==[0x4703,0x534c]:
             if args.folder:
                 raise OSError("This desktop saves on the Tang. To use a PC folder, drop it onto Beacon Desktop.cmd.")

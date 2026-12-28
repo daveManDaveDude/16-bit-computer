@@ -13,7 +13,10 @@ module sdr_chip #(parameter POWERUP=8192, parameter DEADLINE=330)(
     reg [2:0] pipe=0;
     reg [31:0] first,second,reply;
     reg initialised=0,charged=0;
-    integer ticks=0,refreshes=0,stamp=0,writes=0,reads=0,i;
+    // A complete cartridge run spans more than 15 billion SDRAM clocks.
+    // A signed 32-bit cycle count would re-enter the power-up window.
+    reg [63:0] ticks=0,stamp=0;
+    integer refreshes=0,writes=0,reads=0,i;
     wire [20:0] pos={bank,row[bank],address[7:0]};
     assign dq=pipe[2] ? reply : 32'bz;
     always @(posedge clk)begin

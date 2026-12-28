@@ -39,6 +39,22 @@ preferences in flash. The USB desktop borrows a PC folder and clock.
 The simulator uses its own browser storage. Read the [desktop
 guide](docs/desktop.md) for file limits, shortcuts and the memory map.
 
+## Play D16
+
+[D16](docs/d16.md) runs all nine maps of DOOM shareware Episode 1 as a
+bare-metal G16 cartridge. Supply your own **DOOM1.WAD** from shareware
+1.9. The game data stays local. On Windows, use Python 3.11 or later.
+
+* Drag the file onto **D16 Simulator.cmd** to build the offline simulator.
+  Try **Watch run** for a recorded route. Open **Inspect** and select
+  **Run on NANDs** to watch the gates execute the game at reduced speed.
+* Save your work in Beacon and close its controls. Drag the file onto
+  **D16 on Tang.cmd** for a temporary USB load. Focus the input window,
+  press **F11** and switch to HDMI. Move with **WASD**, turn with the mouse,
+  fire with the left button and open doors with the right.
+* Use **Keyboard and Mouse.cmd** to reconnect. A power cycle returns to
+  the installed system. D16 never writes to flash.
+
 ## Start with Sundiver
 
 ![Sundiver title rendered by the G16](docs/images/title.png)
@@ -53,7 +69,7 @@ You can also right-click the picture for Beacon, click an app, or hold
 the left button to steer and shoot.
 
 The ZIP contains the full source, artwork generators, manuals and tests
-alongside both offline simulators and four FPGA images. Start with
+alongside two ready-to-play simulators and five FPGA images. Start with
 **START HERE.txt** in the extracted folder.
 
 ## Play on the Tang Nano 20K
@@ -67,6 +83,7 @@ pause or two and a half seconds for Beacon.
 
 | Windows launcher | FPGA image | What you can do |
 | --- | --- | --- |
+| **D16 on Tang.cmd** | E863 | Start or resume [D16](docs/d16.md) using your local game data and temporary RAM. |
 | **Beacon Desktop.cmd** | 650B | Start the 720p desktop in SRAM with HDMI sound, a PC folder and the on-board compiler. |
 | **Load HDMI Sound.cmd** | D863 | Try the game in SRAM at 720p60 with [48 kHz stereo effects](docs/audio.md) through the TV. |
 | **Load FPGA.cmd** | BDD7 | Try Workshop in SRAM, with video-only output, a compiler and replaceable cartridges. |
@@ -75,8 +92,8 @@ pause or two and a half seconds for Beacon.
 | **Flash Startup.cmd** | D863 | [Install the TV image](docs/startup.md) to start automatically at power-up. |
 | **Copy Tang Files.cmd** | 55D9 | Export saved files and preferences to a fresh folder on the PC. |
 | **Save Editor Copy.cmd** | 55D9, 650B | Recover a text copy from a powered desktop with the input window closed. |
-| **Keyboard and Mouse.cmd** | All four | [Connect the controls](docs/input.md) over the existing USB cable. On 650B it also supplies the system disc. |
-| **Check Tang USB.cmd** | All four | [Check the USB connection](docs/input.md#if-windows-cannot-find-the-tang) without starting a new session. |
+| **Keyboard and Mouse.cmd** | All five | [Connect the controls](docs/input.md) over the existing USB cable. On 650B it also supplies the system disc. |
+| **Check Tang USB.cmd** | USB debugger | [Check the USB connection](docs/input.md#if-windows-cannot-find-the-tang) without starting a new session. |
 
 The four-digit IDs are hexadecimal checksums of the FPGA builds. The
 board reports this value as USERCODE. D863 and BDD7 run the same Sundiver

@@ -26,6 +26,14 @@ drop a folder onto **Beacon Desktop.cmd**. Drop the same folder onto
 **Keyboard and Mouse.cmd** when reconnecting. See the
 [desktop guide](desktop.md) for editing, building and saving.
 
+## D16
+
+Start [the temporary cartridge](d16.md) with **D16 on Tang.cmd**.
+If you close the controls, **Keyboard and Mouse.cmd** recognises D16
+and reconnects to the running game. Use a single input window. **F11**
+captures the mouse in full screen and **Esc** releases it. Press **P** to
+pause the game before switching away.
+
 ## If Windows cannot find the Tang
 
 Run **Check Tang USB.cmd**. It lists availability through the FTDI driver

@@ -1,0 +1,285 @@
+# Inventory, damage and contact with the map.
+var grace, grin, recoil, deadtime, bonus, pickupcount, berserk
+var shootdelay, noise, want, flashgun, switching
+
+proc supply(which,units)
+    if ammo[which]>=cap[which]
+        return 0
+    end
+    if skill=1
+        units = units<<1
+    end
+    ammo[which] = ammo[which]+units
+    if ammo[which]>cap[which]
+        ammo[which] = cap[which]
+    end
+    return 1
+end
+
+proc take(k)
+    var bit, id, got, sound, max
+    sound = snd_itemup
+    if k<14
+        if k=8
+            got = supply(0,10)
+        elseif k=9
+            got = supply(0,50)
+        elseif k=10
+            got = supply(1,4)
+        elseif k=11
+            got = supply(1,20)
+        elseif k=12
+            got = supply(3,1)
+        else
+            got = supply(3,5)
+        end
+        if !got
+            return 0
+        end
+        if k<10
+            say("BULLETS")
+        elseif k<12
+            say("SHOTGUN SHELLS")
+        else
+            say("ROCKETS")
+        end
+    elseif k<17
+        max = 100
+        if k=16
+            max = 200
+        end
+        if health>=max
+            return 0
+        end
+        if k=14
+            health = health+10
+            say("STIMPACK")
+        elseif k=15
+            health = health+25
+            say("MEDIKIT")
+        else
+            health = health+1
+            say("HEALTH BONUS")
+        end
+        if health>max
+            health = max
+        end
+    elseif k=17
+        if armour>=200
+            return 0
+        end
+        armour = armour+1
+        say("ARMOUR BONUS")
+    elseif k<20
+        max = 100
+        if k=19
+            max = 200
+        end
+        if armour>=max
+            return 0
+        end
+        armour = max
+        armourtype = k-17
+        say("ARMOUR")
+    elseif k=20
+        health = health+100
+        if health>200
+            health = 200
+        end
+        say("SUPERCHARGE")
+        sound = snd_getpow
+    elseif k<25
+        id = k-18
+        if id=3
+            got = supply(1,8)
+        elseif id=4
+            got = supply(0,20)
+        elseif id=5
+            got = supply(3,2)
+        else
+            got = 0
+        end
+        bit = 1<<id
+        if !(weapons & bit)
+            weapons = weapons | bit
+            want = id
+            grin = 24
+        elseif !got
+            return 0
+        end
+        if id=3
+            say("SHOTGUN")
+        elseif id=4
+            say("CHAINGUN")
+        elseif id=5
+            say("ROCKET LAUNCHER")
+        else
+            say("CHAINSAW")
+        end
+        sound = snd_wpnup
+    elseif k<28
+        cards = cards | (1<<(k-25))
+        if k=25
+            say("BLUE KEYCARD")
+        elseif k=26
+            say("RED KEYCARD")
+        else
+            say("YELLOW KEYCARD")
+        end
+    elseif k=28
+        if !backpack
+            for id=0 to 3
+                cap[id] = cap[id]<<1
+            end
+            backpack = 1
+        end
+        supply(0,10)
+        supply(1,4)
+        supply(3,1)
+        say("BACKPACK")
+    else
+        sound = snd_getpow
+        if k=29
+            suit = 1200
+            say("RADIATION SUIT")
+        elseif k=30
+            invisible = 1200
+            say("PARTIAL INVISIBILITY")
+        elseif k=31
+            power = 2200
+            say("LIGHT AMPLIFICATION")
+        else
+            mapfound = 1
+            say("COMPUTER MAP")
+        end
+    end
+    gold = 4
+    sfx(768+sound)
+    pickupcount = pickupcount+1
+    return 1
+end
+
+proc damage(amount)
+    var saved
+    if (health<=0) | grace | invuln
+        return
+    end
+    if skill=1
+        amount = (amount+1)>>1
+    end
+    if armour
+        saved = fx(amount,21846,16)
+        if armourtype=2
+            saved = amount>>1
+        end
+        if saved>armour
+            saved = armour
+        end
+        amount = amount-saved
+        armour = armour-saved
+    end
+    health = health-amount
+    # The terminal damage sector must end the episode even if several
+    # enemies land hits between this tick and the next floor check.
+    if (health<=0) & ((light[psec]>>8)=11)
+        health = 1
+    end
+    hurt = 3+(amount>>2)
+    if hurt>12
+        hurt = 12
+    end
+    grin = 0
+    if health<=0
+        health = 0
+        deadtime = 0
+        sfx(768+snd_pldeth)
+    else
+        sfx(768+snd_plpain)
+    end
+end
+
+proc contact()
+    var i, k, s
+    for i=0 to objects-1
+        if mag(ax[i]-px)<62
+            if mag(ay[i]-py)<62
+                k = kind[i]
+                if (k>=8) & (k<=32)
+                    s = asec[i]
+                    if mag(floor[s]-floor[psec])<=32
+                        if take(k)
+                            kind[i] = 0
+                        end
+                    end
+                end
+            end
+        end
+    end
+    s = light[psec]>>8
+    if s=9
+        found = found+1
+        light[psec] = light[psec] & 255
+        say("SECRET FOUND")
+    elseif s=11
+        if health<=10
+            finish(0)
+        elseif !(frame & 15)
+            if health<=20
+                health = 10
+            else
+                damage(20)
+            end
+        end
+    elseif !suit & ((frame & 15)=0)
+        if s=7
+            damage(5)
+        elseif s=5
+            damage(10)
+        elseif (s=4) | (s=16)
+            damage(20)
+        end
+    end
+end
+
+proc tickplayer()
+    if gold
+        gold = gold-1
+    end
+    if hurt
+        hurt = hurt-1
+    end
+    if grace
+        grace = grace-1
+    end
+    if grin
+        grin = grin-1
+    end
+    if ntics
+        ntics = ntics-1
+    end
+    if suit
+        suit = suit-1
+    end
+    if invisible
+        invisible = invisible-1
+    end
+    if power
+        power = power-1
+    end
+    if noise
+        noise = noise-1
+    end
+    if kick
+        kick = kick-1
+    end
+    if flashgun
+        flashgun = flashgun-1
+    end
+    if shootdelay
+        shootdelay = shootdelay-1
+    end
+    shine = 0
+    if power
+        shine = 7
+    end
+end

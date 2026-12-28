@@ -1,9 +1,11 @@
-"""Bundle the offline simulators, four Tang images and source in a portable zip."""
+"""Bundle the offline simulators, five Tang images and source in a portable zip."""
 import argparse
 import hashlib
 import json
 import posixpath
 import re
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 from .fpga import ROOT, BUILD
 from .tang import parse_fs
@@ -18,12 +20,18 @@ from genesis.glimmer import compile_file
 SOURCES = {
     "compiler": """
         blocks.gl code.gl disk.gl forge.gl runtime.gl scan.gl symbols.gl tree.gl""",
+    "d16": """
+        __init__.py app.js app_test.js assets.py audit.py beam.v board.py build.py cases.js check.py
+        combat.gl controls.py core.v cpu_trace.js draw.v episode.keys game.gl gates.js gpu.v hangar.keys hclk.py
+        index.html interface.gl loader.v lockstep.py machine.js memory.v monitor.py pad.v pcm.v play.py player.gl
+        playtest.js raster.js rays.v raytest.js replay.py rtl.py scope.js skills.js system.v tb_pad.v tb_rays.v
+        tb_system.v test_cpu.cpp test_gpu.cpp test_system.cpp timing.sdc top.v vectors.js verify.py video.gl web.py world.gl""",
     "desktop": """
         apps.gl compiler.gl editing.gl editor.gl main.gl shell.gl system.gl volume.gl""",
     "firmware": """
         loader.gl station.gl""",
     "docs": """
-        architecture.md audio.md desktop.md forge.md glimmer.md journal.md lab.md orbit.md play.md
+        architecture.md audio.md d16.md desktop.md forge.md glimmer.md journal.md lab.md orbit.md play.md
         input.md startup.md flash-disc.md testing.md""",
     "docs/images": """
         desktop.png desk-large.png desk-control.png desk-memory.png desk-forge.png
@@ -45,7 +53,7 @@ SOURCES = {
     "tests": """
         beacon.js beacon_cpu.js beacon_io_tb.v beacon_system_tb.v desktop_tb.v host_tb.v
         beacon_link.cpp beacon_link.js beacon_scanout.v serializer.vh tmds_receiver.hpp
-        sdr_chip.v sdram_tb.v test_beacon.py nor.v station_tb.v test_station.py
+        sdr_chip.v sdram_tb.v test_beacon.py nor.v station_tb.v test_station.py test_d16.py
         __init__.py av_tb.v blank_tb.v columns.js controller_check.py core_tb.v desktop.js
         desk_check.py desk_tb.v desk_system_tb.v effects.js effects_tb.v endurance.js endurance_tb.v forge.js forge_tb.v
         gameplay.js hdmi_receiver.hpp link_tb.v phase_check.vh rewind.js scanout.cpp scanout.js scanout.v switch_tb.v
@@ -67,6 +75,7 @@ FILES = [
     "Back Up Flash.cmd", "Flash Startup.cmd", "Flash Beacon.cmd", "Keyboard and Mouse.cmd", "Restore Startup.cmd",
     "Beacon Desktop.cmd", "Check Tang USB.cmd", "Try Beacon.cmd", "Save Editor Copy.cmd",
     "Flash Standalone Beacon.cmd", "Copy Tang Files.cmd",
+    "D16 on Tang.cmd", "D16 Simulator.cmd", "build/d16/board.json", "build/d16/cart.fs",
     "build/station.fs", "build/board-station.json", "build/station-loader.hex",
     "build/Beacon.html", "build/beacon.fs",
     "build/board-beacon.json", "build/beacon-os.json", "build/disc.json", "build/fabric.json",
@@ -137,6 +146,12 @@ def package(output):
     check_image(image())
     code=check_board("")
     tv=check_board("-audio")
+    # Only the generic FPGA circuit is portable. Never read the private
+    # WAD or include outputs of d16.web, d16.build or the replay tests.
+    from d16.board import hardware
+    cart=parse_fs(hardware().read_bytes())[1]
+    if {f for f in FILES if f.startswith("build/d16/")}!={"build/d16/board.json","build/d16/cart.fs"}:
+        raise ValueError("Unexpected D16 release data")
     data = {}
     for path in FILES:
         b = (ROOT/path).read_bytes()
@@ -144,8 +159,8 @@ def package(output):
             b = b.replace(b"\r\n",b"\n").replace(b"\n",b"\r\n")
         data[path]=b
     data["START HERE.txt"]=(
-        "PROJECT GENESIS  /  BEACON 2 AND SUNDIVER\r\n\r\n"
-        "Extract the entire archive. Both browser versions work offline.\r\n\r\n"
+        "PROJECT GENESIS  /  BEACON 2, SUNDIVER AND D16\r\n\r\n"
+        "Extract the entire archive. The browser simulators work offline.\r\n\r\n"
         "BEACON 2 DESKTOP\r\n"
         "Open build/Beacon.html or Try Beacon.cmd for the 720p simulator.\r\n"
         "On the Tang, power up and look at HDMI. If you see the lighthouse or\r\n"
@@ -162,6 +177,13 @@ def package(output):
         "The USB desktop uses Beacon Files. The browser has its own disc.\r\n"
         "To rescue the editor with the input window closed, use Save Editor Copy.cmd.\r\n"
         "See docs/desktop.md before starting a different project.\r\n\r\n"
+        f"D16  /  G16 CARTRIDGE {cart:04X}\r\n"
+        "Supply your own DOOM1.WAD from shareware 1.9. No game data is included.\r\n"
+        "Drop it on D16 Simulator.cmd for the browser or D16 on Tang.cmd for USB.\r\n"
+        "Save work and close any Tang control window first. D16 uses temporary RAM.\r\n"
+        "On the Tang press F11 in the D16 input window, then switch to HDMI.\r\n"
+        "WASD moves, the mouse turns, left click fires, E opens doors, P opens the menu.\r\n"
+        "Power off to return to the installed startup image. Read docs/d16.md.\r\n\r\n"
         "SUNDIVER AND THE CIRCUIT WORKBENCH\r\n"
         "Open build/Genesis.html in a desktop browser.\r\n"
         "Hold Space to launch and shoot. Arrows move. X activates Nova. Esc opens Beacon.\r\n"
@@ -199,15 +221,20 @@ def package(output):
         f"TV {tv:04X}   Workshop {code:04X}   USB {desk:04X}   Standalone {local:04X}   {len(sim['rom'])} game ROM words\r\n").encode("ascii")
     check_links(data)
     data["SHA256SUMS.txt"]="".join(digest(b)+"  "+p+"\n" for p,b in data.items()).encode("ascii")
-    with ZipFile(output,"w") as z:
-        for path,b in data.items():
-            z.writestr(ZipInfo("Genesis16/"+path,(2026,12,27,0,0,0)),b,compress_type=ZIP_DEFLATED,
-                       compresslevel=9)
-    with ZipFile(output) as z:
-        for path,b in data.items():
-            if z.read("Genesis16/"+path)!=b:
-                raise OSError(f"Archive failed readback for {path}")
-    print(f"Verified {output.name} ({output.stat().st_size:,} bytes), TV {tv:04X}, Workshop {code:04X}, Beacon {desk:04X}, standalone {local:04X}")
+    # Keep the previous release readable until the new file has passed
+    # every readback. The temporary file must live on the same volume.
+    with TemporaryDirectory(dir=output.parent) as folder:
+        candidate=Path(folder)/output.name
+        with ZipFile(candidate,"w") as z:
+            for path,b in data.items():
+                z.writestr(ZipInfo("Genesis16/"+path,(2026,12,27,0,0,0)),b,compress_type=ZIP_DEFLATED,
+                           compresslevel=9)
+        with ZipFile(candidate) as z:
+            for path,b in data.items():
+                if z.read("Genesis16/"+path)!=b:
+                    raise OSError(f"Archive failed readback for {path}")
+        candidate.replace(output)
+    print(f"Verified {output.name} ({output.stat().st_size:,} bytes), TV {tv:04X}, Workshop {code:04X}, Beacon {desk:04X}, standalone {local:04X}, D16 {cart:04X}")
 
 
 if __name__ == "__main__":
