@@ -174,17 +174,26 @@ forwarded clock samples commands on the opposite edge. It uses CAS 2,
 a burst length of one, auto-precharge and byte masks to update either
 16-bit half of a 32-bit word. Refresh takes precedence at transaction
 boundaries. The next client is the background line fetcher, the RAM test
-or scratch clear, the host, then the CPU in that order. The board data
+or scratch clear, the disc interface, then the CPU in that order. The board data
 sheet describes four physical banks of 512K × 32 bits each. [Gowin GW2AR
 data sheet, section 2.2.1](https://cdn.gowinsemi.com.cn/DS226E.pdf#page=15)
 
 [Startup](../rtl/memcheck.v) writes an address-dependent pattern to all
 2,097,152 locations, reads every word, records the first failure and then
-zeros memory. The [loader](../firmware/loader.gl) refuses to start a
-desktop on failed RAM. The PC mounts a checked disc through the 32-word
+zeros memory. Both loaders refuse to start a desktop on failed RAM.
+With the [USB loader](../firmware/loader.gl), the PC mounts a checked disc through the 32-word
 [host window](../rtl/host.v). Each uploaded block is read back before
 the next one. The mounted flag closes this write path. The PC can still
 read blocks, update the calendar and reply to a save ticket.
+
+With the [local loader](../firmware/station.gl), a [flash controller](../rtl/station.v)
+streams the same supervisor and assets directly into SDRAM before raising
+the mounted flag. It handles save requests and applies the newest valid
+copy of each file at startup. The 32-word window accepts reads only.
+In the extended ER1 response, flags bit 6 marks local storage and job
+bits 15–10 report progress. Codes 60, 61 and 62 identify a chip ID
+failure, a failed system check and a failed document check respectively.
+See the [flash map and commit protocol](flash-disc.md).
 
 All ranges below are **16-bit word addresses in hexadecimal**. The G16
 sees 64 logical banks, each 65,536 words. Several physical banks contribute
@@ -196,7 +205,7 @@ to this address space.
 | `004000–004FFF` | Suspended supervisor's 4,096 local words |
 | `006000–007FFF`, `008000–009FFF` | Forge and Sundiver with Beacon 1.1 |
 | `00C000–00F83F`, `010000–01383F` | Cartridge sky and desktop wallpaper, four pixels per word |
-| `014000–015FFF` | Outbound file awaiting a host save ticket |
+| `014000–015FFF` | Document staged for a USB or local flash save |
 | `020000–02FFFF` | Eight document slots, each 32 header words and up to 8,159 characters plus a terminator |
 | `030000–03FFFF` | Gap buffer, clipboard and insertion scratch |
 | `040000–07FFFF` | Sixteen undo records, each with the removed and inserted text |
@@ -229,7 +238,7 @@ program launch.
 | --- | --- |
 | `1–4` followed by `input()` | X, Y, key, mounted flag. A missing coordinate reads `FFFF`. |
 | `5–8` | Guest output, save status, hour and minute, RAM fault flag |
-| `9–13` | Output valid, interrupted, initial preferences, host online, load progress |
+| `9–13` | Output valid, interrupted, initial preferences, disc online, load progress |
 | `3001–3008` | Request save of slot 1–8. `3000` cancels a ticket. |
 | `8000 + 128*y + x` | Move the desktop write cursor |
 | `A000 + 128*(h-1) + w-1` | The next PUT fills a rectangle and holds the CPU until completion |

@@ -32,6 +32,8 @@ def desktop():
     BUILD.mkdir(exist_ok=True)
     loader=compile_file(ROOT/"firmware/loader.gl")
     (BUILD/"loader.hex").write_text(hex_words(loader.image.padded()),encoding="ascii",newline="\n")
+    local=compile_file(ROOT/"firmware/station.gl")
+    (BUILD/"station-loader.hex").write_text(hex_words(local.image.padded()),encoding="ascii",newline="\n")
     program=compile_file(ROOT/"desktop/main.gl")
     art=desktop_art()
     (BUILD/"beacon.hex").write_text(hex_words(program.image.padded()),encoding="ascii",newline="\n")

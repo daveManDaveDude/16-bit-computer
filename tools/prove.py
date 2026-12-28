@@ -1,4 +1,4 @@
-"""Compare the NAND graph with the G16 RTL at retirement and on any clock edge."""
+"""Check the G16 against its NAND graph and prove Beacon's flash write bounds."""
 from .fpga import ROOT, BUILD, run
 from genesis.nand import processor
 
@@ -85,6 +85,55 @@ def phases():
     print("PASS: counterexamples for zero stack reads, wrong return addresses and premature SHOW")
 
 
+def station_target():
+    """Observe both sides of the SPI handshake without changing the board RTL."""
+    source=(ROOT/"rtl/station.v").read_text(encoding="ascii")
+    for old,new in (
+        ("output mosi, input miso","output mosi, input miso, output transfer,spi_ok"),
+        ("station_spi spi(","wire transfer,spi_ok;\n    station_spi spi("),
+        ("flash_mosi,flash_miso);","flash_mosi,flash_miso,transfer,spi_ok);")):
+        if source.count(old)!=1:
+            raise ValueError("Update the station SPI monitor for the new interface")
+        source=source.replace(old,new)
+    spi,controller,tail=source.split("endmodule")
+    if tail.strip():
+        raise ValueError("Unexpected code following local_disc")
+    monitor=(ROOT/"tests/station_check.vh").read_text(encoding="ascii")
+    return (spi+"`define MONITOR_SPI\n"+monitor+"\n`undef MONITOR_SPI\nendmodule\n"+
+            controller+monitor+"\nendmodule\n")
+
+
+def station():
+    source=station_target()
+    def prove(text,label,negative=False):
+        (BUILD/(label+".v")).write_text(text,encoding="ascii")
+        if negative:
+            # Exercise an erase at a legal command boundary. We want a
+            # concrete failing command, not just failure to find a proof.
+            test=("setattr -unset init w:*; opt; sat -seq 2 -set-at 1 station_ok 1 "
+                  "-set-at 1 erase_here 1 -prove-skip 1 -prove command_ok 1 -falsify")
+            expect="model found: FAIL!"
+        else:
+            test="opt; sat -seq 2 -tempinduct -maxsteps 3 -prove station_ok 1 -verify"
+            expect="Induction step proven: SUCCESS!"
+        result=run(["yosys","-p",
+            f"read_verilog -sv -formal rtl/host.v build/{label}.v; "
+            "prep -top local_disc -flatten; memory_map; "+test+
+            " -show state,start,flash_cs,slot,side,active,value,command_ok -timeout 60"],
+            label+".log")
+        if expect not in result:
+            raise RuntimeError(f"Unexpected flash proof result for {label}")
+    prove(source,"station_safety")
+    print("PASS: standalone flash commands stay within inactive document and preference banks")
+    bank="{4'h2,slot,side}"
+    if source.count(bank)!=1:
+        raise ValueError("Update the flash fault injections for the new address format")
+    for name,bad in (("boot","{4'h0,slot,side}"),("system","{4'h1,slot,side}"),
+                     ("active","{4'h2,slot,!side}")):
+        prove(source.replace(bank,bad),"fault_flash_"+name,True)
+    print("PASS: detected writes to boot, system disc and live save copy")
+
+
 def main():
     BUILD.mkdir(exist_ok=True)
     (BUILD / "proof.v").write_text(generate(), encoding="ascii")
@@ -97,6 +146,7 @@ def main():
         raise RuntimeError("No successful proof result")
     print("PASS: G16 retirement and bus effects for arbitrary two-state inputs")
     phases()
+    station()
 
 
 if __name__ == "__main__":

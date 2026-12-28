@@ -1,6 +1,9 @@
 // Keep the complete board top. Terminate only at the hard TAP, clock
 // source, and OSER10 inputs. Host transfers still cross the toggle CDC.
 module beacon_scanout(
+`ifdef STATION
+    output nor_cs,nor_clk,nor_out,input nor_in,
+`endif
     input sys,clk,lock,rx,change,
     input [559:0] packet,
     output [639:0] reply,
@@ -15,6 +18,9 @@ module beacon_scanout(
     wire [3:0] mask;
     wire [31:0] dq;
     top dut(.osc(sys),.key(2'd0),.rx(rx),.tx(),.led(),.video_p(),.video_n(),
+`ifdef STATION
+        .flash_cs(nor_cs),.flash_clk(nor_clk),.flash_mosi(nor_out),.flash_miso(nor_in),
+`endif
         .O_sdram_clk(sc),.O_sdram_cke(cke),.O_sdram_cs_n(cs),
         .O_sdram_ras_n(ras),.O_sdram_cas_n(cas),.O_sdram_wen_n(we),
         .O_sdram_addr(addr),.O_sdram_ba(bank),.O_sdram_dqm(mask),.IO_sdram_dq(dq));

@@ -83,6 +83,10 @@ function states(){
     assert.ok(screenText(b.screen).includes("Flight.gl"));
     assert.ok(b.lastCost<450000);
     h.normal=checksum(pixels());
+    b.clock=65535;b.frame();
+    assert.match(screenText(b.screen),/Flash/);
+    assert.equal(checksum(pixels()),"8352994c","55D9 standalone HDMI 2 boot picture");
+    b.clock=17*256+28;b.frame();
     b.frame(745,442);
     snap("desktop");
     for(const [x,y] of [[0,0],[1279,719],[0,719],[1279,0],[1105,341],[65535,65535]]){

@@ -24,6 +24,7 @@ PROFILES={
     "tv":("-audio","TV game with automatic HDMI sound"),
     "workshop":("","Workshop with replaceable cartridges and video-only output"),
     "beacon":("-beacon","Beacon 2 with HDMI sound and the PC system disc"),
+    "station":("-station","Standalone Beacon with a local flash disc and USB input"),
 }
 
 
@@ -83,6 +84,9 @@ class FlashReader:
 
 class BootFlash(FlashReader):
     """Restricted to 4 KiB erase and whole pages within the startup window."""
+    def _allows(self,address,erase):
+        return 0<=address<WINDOW
+
     def preflight(self):
         if self.identify()!=NOR_ID:
             raise OSError("Writing is supported on the tested 0B4017 flash only")
@@ -100,9 +104,9 @@ class BootFlash(FlashReader):
     def _program(self,address,data):
         erase=data is None
         unit=SECTOR if erase else PAGE
-        if (not 0<=address<WINDOW or address%unit or
+        if (not self._allows(address,erase) or address%unit or
                 (not erase and len(data)!=PAGE)):
-            raise ValueError("Out of bounds or unaligned startup operation")
+            raise ValueError("Out of bounds or unaligned flash operation")
         request=(b"\x20" if erase else b"\x02")+address.to_bytes(3,"big")+(data or b"")
         if self.status()!=0:
             raise OSError(f"Unexpected status before programming {address:#08x}")
@@ -167,6 +171,50 @@ class BootFlash(FlashReader):
         return code
 
 
+class SystemFlash(BootFlash):
+    """Stage the system disc on unused pages. No erase or configuration writes."""
+    def _allows(self,address,erase):
+        from .station import BASE,END
+        return not erase and BASE<=address<END
+
+    def stage(self,before,disc):
+        from .station import BASE,END,FILES,FILES_END,check_image
+        if len(before)!=CAPACITY:
+            raise ValueError("Expected a full backup before staging media")
+        check_image(disc)
+        self.preflight()
+        if before[BASE:END]==disc:
+            print("Resident system disc verified from both reads. Skipped all media writes.")
+            return before
+        blank=b"\xff"*PAGE
+        if before[FILES:FILES_END]!=b"\xff"*(FILES_END-FILES):
+            raise ValueError("Local file banks already contain data. Refusing a new disc.")
+        # Only blank or already matching pages are allowed. A different
+        # application may own the rest of this chip. Never assume it is empty.
+        pages=[]
+        for p in range(BASE,END,PAGE):
+            want=disc[p-BASE:p-BASE+PAGE]
+            have=before[p:p+PAGE]
+            if have!=want:
+                if have!=blank:
+                    raise ValueError(f"Nonblank data at {p:#08x}. Refusing to overwrite it.")
+                pages.append((p,want))
+        # Commit the magic and CRC last, after reading back the body.
+        for n,(address,want) in enumerate(pages,1):
+            if self.read(address,PAGE)!=blank:
+                raise OSError(f"Flash changed at {address:#08x}")
+            self._program(address,want)
+            if self.read(address,PAGE)!=want:
+                raise OSError(f"System page failed verification at {address:#08x}")
+            if n%128==0 or n==len(pages):
+                print(f"Verified system page {n} of {len(pages)}",flush=True)
+        expected=before[:BASE]+disc+before[END:]
+        if collect(self,CAPACITY,2048,"Check disc")!=expected:
+            raise OSError("Full flash readback after disc preparation failed")
+        print("All 8 MiB verified. Startup and local file banks unchanged.",flush=True)
+        return expected
+
+
 def collect(chip,size,chunk,operation):
     image=bytearray()
     for address in range(0,size,chunk):
@@ -226,9 +274,9 @@ def usercode(data):
 def startup(profile):
     from .pack import board_image
     variant,_=PROFILES[profile]
-    if profile=="beacon":
-        # The boot ROM waits for the desktop, Forge and art over USB.
-        # Check that this copy can supply them before touching the board.
+    if profile in ("beacon","station"):
+        # Both loaders need the desktop, Forge and artwork. Validate the
+        # source media before opening the board for a startup change.
         from .desktop import check_media
         check_media()
     wire,code=board_image(variant)
@@ -273,11 +321,17 @@ def choose_backup():
         root.destroy()
 
 
-def update(action,target,*,serial=None,backup_file=None,folder=ROOT/"backups"):
+def update(action,target,*,serial=None,backup_file=None,folder=ROOT/"backups",disc=None):
     """Called only after a typed confirmation. Validate the device before changing SRAM."""
-    if action not in ("backup","install","restore"):
+    if action not in ("backup","install","restore","prepare"):
         raise ValueError("Unknown flash operation")
-    if action!="backup":
+    if action=="prepare" or disc is not None:
+        from .station import image
+        if action not in ("prepare","install") or disc!=image():
+            raise ValueError("Expected the current Beacon system disc")
+        if action=="install" and target!=startup("station"):
+            raise ValueError("Expected the matching standalone configuration")
+    if action in ("install","restore"):
         if len(target)!=STREAM_SIZE:
             raise ValueError("Unexpected startup image size")
         usercode(target)
@@ -294,7 +348,7 @@ def update(action,target,*,serial=None,backup_file=None,folder=ROOT/"backups"):
         chip=FlashReader(tap) if action=="backup" else BootFlash(tap)
         writing=verified_flash=False
         temporary=None
-        for name in ("genesis-audio.fs","genesis.fs","beacon.fs"):
+        for name in ("genesis-audio.fs","genesis.fs","beacon.fs","station.fs"):
             file=BUILD/name
             try:
                 previous=read_fs(file)[1] if file.is_file() else None
@@ -315,12 +369,22 @@ def update(action,target,*,serial=None,backup_file=None,folder=ROOT/"backups"):
             file,before=backup(chip,jedec,link.serial,folder)
             if action=="backup":
                 return
-            # A restore must also preserve any newer user data that shares
-            # the final 4 KiB sector with the configuration stream.
-            target=target+before[STREAM_SIZE:WINDOW]
             if load_backup_bytes(file,link.serial)!=before:
                 raise OSError("Saved backup could not be revalidated")
             print("Recovery file",file,flush=True)
+            if disc is not None:
+                # Preparation promises to restart the existing boot stream.
+                # Check it before the first possible system page write.
+                if action=="prepare":
+                    code=usercode(before)
+                before=SystemFlash(tap).stage(before,disc)
+                if action=="prepare":
+                    print("Disc prepared. Restarting the existing startup image.")
+                    writing=verified_flash=True
+                    chip.reload(code)
+                    return
+            # Preserve any newer data sharing the last configuration sector.
+            target=target+before[STREAM_SIZE:WINDOW]
             writing=True
             code=chip.replace(before,target)
             verified_flash=True
@@ -351,12 +415,20 @@ def main(argv=None):
     ap=argparse.ArgumentParser(description=__doc__)
     actions=ap.add_mutually_exclusive_group()
     actions.add_argument("--install",choices=PROFILES,help="install the selected boot image")
+    actions.add_argument("--prepare-station",action="store_true",help="stage the local system disc only, keeping the current boot image")
     actions.add_argument("--backup",action="store_true",help="read the full flash twice and save a local copy")
     actions.add_argument("--restore",nargs="?",const="",metavar="STARTUP.BIN",help="restore a verified boot backup")
     actions.add_argument("--check",type=Path,metavar="STARTUP.BIN",help="check a backup offline")
     ap.add_argument("--serial",help="USB debugger serial number without channel suffix")
     args=ap.parse_args(argv)
     file=target=None
+    disc=None
+    if args.prepare_station or args.install=="station":
+        from .station import image
+        disc=image()
+        print("Beacon system disc and examples in unused flash at 0x100000..0x160fff.")
+        print("Reserve 0x200000..0x28ffff for the Tang's own files and preferences.")
+        print("The PC folder stays separate. Keep USB power connected through full verification.")
     if args.check:
         data=load_backup(args.check)
         print(f"Verified {len(data):,} bytes, startup {usercode(data):04X}. No board access.")
@@ -376,18 +448,23 @@ def main(argv=None):
         if args.install=="beacon":
             print("At startup the Tang checks RAM and waits for Keyboard and Mouse.cmd.")
             print("Keep the extracted folder. The PC supplies the desktop and your files.")
+    elif args.prepare_station:
+        action="prepare"
     elif args.backup:
         action="backup"
     else:
         for profile in PROFILES:
             data=startup(profile)
             print(f"{profile:10} {usercode(data):04X}   {len(data):,} bytes")
-        print("Offline preview only. Use --install beacon, --install tv, --install workshop, --backup or --restore.")
+        print("Offline preview only. Use --install station, --install beacon, --install tv, --install workshop, --backup or --restore.")
         return
     if target is not None:
         token=("FLASH" if action=="install" else "RESTORE")+f" {usercode(target):04X}"
         print(f"This replaces the persistent startup image in the first {STREAM_SIZE:,} bytes of flash.")
         print("A verified local backup will be made first. Keep power connected until verification finishes.")
+    elif action=="prepare":
+        token="PREPARE DISC"
+        print("Back up all flash, prepare the local disc and restart. The boot image stays unchanged.")
     else:
         token="BACKUP"
         print("Read-only flash backup. The running cartridge will restart.")
@@ -395,6 +472,11 @@ def main(argv=None):
     print("Press Enter to cancel. No board access before confirmation.")
     if input(f"To proceed type {token} > ").strip()!=token:
         print("Cancelled. Nothing changed.")
+        return
+    if disc is not None:
+        update(action,target,serial=args.serial,backup_file=file,disc=disc)
+        if args.install=="station":
+            print("After startup the desktop opens by itself. Keyboard and Mouse.cmd supplies input only.")
         return
     update(action,target,serial=args.serial,backup_file=file)
     if args.install=="beacon":

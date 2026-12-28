@@ -10,23 +10,25 @@ python -m tools.verify
 python -m tools.fpga genesis --seed 2
 python -m tools.fpga genesis-audio --seed 2
 python -m tools.fpga beacon --seed 2
+python -m tools.fpga station --seed 2
 python -m tools.pack
 ```
 
-The first four steps can also be run as `python -m tools.verify --route`.
+The first five steps can also be run as `python -m tools.verify --route`.
 Add `--full` to run the two-generation compiler bootstrap and game build on
 the Python and RTL processors as well as the JavaScript instruction engine.
 The suite does not program a connected board. The package command checks
 every synthesis input against the manifest created by that build and compares
 the simulator ROM with the hardware initialization words. It recompiles
 the game, checks the artwork, demo and local document links, then reads
-back every compressed member. The ZIP includes the source tree and three FPGA
+back every compressed member. The ZIP includes the source tree and four FPGA
 images with their build manifests. D863 passed an HDMI 2 cold start with
 picture and effects. BDD7 has build and simulation coverage. 650B passed
 an HDMI 2 cold start with the system disc prompt, followed by a steady
-desktop and moving pointer after starting **Keyboard and Mouse.cmd**. See the
-[physical desktop checks](#physical-desktop-check) and the separate
-full-board digital receiver below. Use `python -m tools.gallery` to render captured
+desktop and moving pointer after starting **Keyboard and Mouse.cmd**.
+55D9 boots from its own SPI system disc. See the [standalone tests](#standalone-desktop),
+[USB desktop checks](#physical-desktop-check) and the separate full-board
+digital receiver below. Use `python -m tools.gallery` to render captured
 frames from the recordings and `python -m tools.serve` for local development
 on 127.0.0.1 port 7616. The game needs no server when bundled.
 
@@ -50,6 +52,7 @@ on 127.0.0.1 port 7616. The game needs no server when bundled.
 | [Serial input](../tests/test_desk.py) | Encode all 57,600 positions, test SLIP, bad CRC, overflow, stale controls and typing. Drive a BASIC exercise through the UART RX pin on [the Verilog top](../tests/desk_system_tb.v). Compare every display object, sampled input, frame cost and result with Python. Replay the same input words in the JS ISA and NAND engines. |
 | [Pointer](../tests/pointer.js) | Check app selection, click position, paging, moving while typing, steering, suspension, resume, rewind and display list limits. |
 | [Startup flash](../tests/test_flash.py) | Simulate the cable and SPI flash. Exercise slow boot, mismatched identity, protection, failed backup, readback errors, unchanged sectors, preservation of adjacent data and restoration. No USB access. |
+| [Standalone storage](../tests/test_station.py) | Check system image formatting, CRC, slot rollover, interrupted installation, recovery with a damaged boot image, stable live exports, boot-only rollback, page bounds, input-only mode and rejection of PC mounts. |
 | [Workbench](../tests/simulator.js) | Compare JS gate and instruction execution, RAM, stacks, live probes, delayed events and breakpoint handling. |
 | [Rewind](../tests/rewind.js) | Restore checkpoints across three engines and ring wrap. Trace every drawing word in a flight frame, same-value RAM writes and partial frames. Check branch, mute and halt behaviour. |
 | [Endurance](../tools/endurance.py) | Compare browser engines on every instruction, then both and RTL against the Python processor at every SHOW. |
@@ -96,7 +99,7 @@ python -m tools.gallery --beacon
   production Beacon top to the chip model. The only substitutions are
   the clock source, the hard TAP boundary and the output pads. The
   [receiver](../tests/beacon_link.cpp) runs a full cold RAM sweep,
-  mounts through the ER1 window, sends 8N1 serial reports and checks the
+  mounts through ER1 or directly from a simulated NOR chip, sends 8N1 serial reports and checks the
   parallel inputs of all four serializers. It validates TMDS polarity,
   the digital picture signature, control and guard intervals, packet
   contents and PCM. Thirteen complete pictures must agree with independent
@@ -109,6 +112,55 @@ compiler. Run `python -m tools.beacon_link` on Linux. With the pinned
 Windows tools and the Ubuntu WSL build environment, use
 `python -m tools.beacon_link --wsl Ubuntu-24.04`. This test never opens
 the physical USB channels.
+
+### Standalone desktop
+
+The [SPI bench](../tests/station_tb.v) uses an independent
+[pin model](../tests/nor.v) in `python -m tools.beacon_rtl`. The full
+transfer compares every one of 98,304 SDRAM writes. A second run shortens
+only the system region to test a bad chip ID, corrupt system, protected
+flash, failure of write enable, interrupted save, failed program, user
+settings and recovery of an older file. It fills every slot with documents
+from zero to 8,159 characters, wraps the generation number from 65,535 to
+zero, overwrites the RAM copies and restarts. It checks every restored
+character and the discarded padding. The PC recovery code then reads
+the same NOR bytes independently. The debugger can read but cannot
+mount or overwrite a disc. Re-run just these checks with
+`python -c "from tools.beacon_rtl import verify_station; verify_station()"`.
+
+The [flash monitor](../tests/station_check.vh) in `python -m tools.prove`
+checks the SPI command boundary by temporal induction. From the RTL's
+initial state, for arbitrary input requests, reset and flash replies,
+each new transaction must use an allowed opcode. A page program or
+sector erase requires a mounted disc, the inactive copy of slot 0–8,
+an allowed sector within that copy and correct address alignment. The
+monitor tracks chip select through multiword transfers so that arbitrary
+document data cannot be mistaken for a new command. Three separate
+fault injections in build copies must give counterexamples for writes
+to the boot area, system disc and active copy. This covers command
+selection in digital logic. The SPI pin bench checks the wire protocol
+and hardware tests check the actual chip.
+
+Use `python -m tools.beacon_link --station --wsl Ubuntu-24.04` for the
+standalone digital video receiver on Windows. On Linux omit the WSL
+arguments. This separate C++ SPI model requires the correct JEDEC query,
+a single sequential system read and all 18 document and preference header
+reads. Any host command or SPI write fails this particular replay. The
+clock in the independent Glimmer reference remains disconnected. In
+addition to the thirteen scene comparisons, the boot picture digest
+must match the measured `8352994C` in the JavaScript desktop test. This
+release passed 264 scans, 243,302,400 active pixels, 202,928 packets and
+211,200 stereo sample frames.
+
+**Optional hardware check.** Once the [local desktop](flash-disc.md)
+is installed, power the Tang without either launcher and look for
+**Flash** on the dock. Start **Keyboard and Mouse.cmd**, click Sum.gl,
+press F5 and check 02026. Change 26 to 27, save, wait for **Saved to Disc**
+and turn on large text. Give preferences three seconds. Close the input
+window, restart, reconnect and verify large text and 02027. Restore the
+example and preference, then repeat. Use **Copy Tang Files.cmd** to check
+the saved contents independently of the editor. This test changes the
+board's local copies. Back up any important work first.
 
 ### Checking the HDMI routes
 
@@ -126,10 +178,12 @@ data lanes. The sites and connections were taken from the earlier B550
 desktop. Each output lookup table and its register are placed together.
 The script checks the two direct paths from the right PLL into the
 bottom high-speed clock network against nextpnr's device database.
-The initial placement and routing are saved in `build/beacon-layout.json`.
+The initial placement and routing are saved in `build/beacon-layout.json`
+or `build/station-layout.json`.
 The builder replaces just the fast clock feed in that layout, preserving
 the pixel clock assignment and the data paths. An unrecognised input
-route stops the build. The final file is `build/beacon-routed.json`.
+route stops the build. The final files are `build/beacon-routed.json`
+and `build/station-routed.json`.
 The [builder](../tools/fpga.py) checks the routed netlist before packing.
 Changing a signal in the encoder can change the packing, so the check
 also follows the four serializer clock inputs and their shared reset
@@ -348,8 +402,9 @@ with the KEYS and INPUT words observed at each swap.
 Run `python -m tools.flash` to check the packaged images offline.
 With a matching backup, `python -m tests.test_flash path/to/startup.bin`
 uses its bytes and the verified TV image in a simulated install and restore.
-Append `--profile beacon` to exercise the desktop image or `--profile
-workshop` for Workshop. This test never opens USB. The
+Append `--profile beacon` for USB Beacon, `--profile workshop` for Workshop
+or `--profile station` for standalone startup and media staging. The latter
+preserves the local disc on a boot-only restore. This test never opens USB. The
 [startup instructions](startup.md) describe the opt-in hardware procedure.
 
 The physical D863 and 650B installations each passed a full 8 MiB

@@ -1,0 +1,56 @@
+# Runs from the bitstream until the verified system disc is in SDRAM.
+proc box(x,y,w,h,tile)
+  out(32768+(y<<7)+x)
+  out(40960+((h-1)<<7)+w-1)
+  put(tile)
+end
+
+proc title(x,y,ink,s)
+  out(32768+(y<<7)+x)
+  while read(s)
+    put(ink+read(s))
+    s = s+1
+  end
+end
+
+proc main()
+  var progress,error
+  out(8)
+  error = input()
+  while 1
+    out(4)
+    if input() & !error
+      out(8192)
+      halt()
+    end
+    out(13)
+    progress = input()
+    box(0,0,128,40,0)
+    box(41,15,48,12,0x2f20)
+    box(40,14,48,12,0xa120)
+    box(40,14,48,1,0x3f20)
+    title(42,14,0x3f00,"Beacon  /  Genesis 16")
+    if error
+      title(44,17,0xa100,"SDRAM failed the startup check.")
+      title(44,19,0xa100,"Reconnect power before trying again.")
+    elseif progress >= 60
+      title(44,17,0xa100,"Could not start from the flash disc")
+      if progress = 60
+        title(44,19,0xa100,"Check the flash chip and power.")
+      elseif progress = 61
+        title(44,19,0xa100,"System image missing or damaged.")
+      else
+        title(44,19,0xa100,"Error reading saved files.")
+      end
+      title(44,22,0xa700,"Use Beacon Desktop.cmd for USB boot.")
+    else
+      title(44,17,0xa100,"8 MiB SDRAM verified")
+      title(44,19,0xa100,"Loading Beacon from flash...")
+      box(44,21,40,1,0xb120)
+      if progress
+        box(44,21,progress,1,0x3f20)
+      end
+    end
+    show()
+  end
+end

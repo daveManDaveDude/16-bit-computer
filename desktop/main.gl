@@ -58,7 +58,9 @@ proc draw_bar()
   fill(106,toolbar,1,3,0xa800+13)
   icon(110,toolbar,ink,12)
   label(115,toolbar,ink,"Beacon 2")
-  if connected
+  if connected & (now = 65535)
+    label(115,toolbar+1,muted,"Flash")
+  elseif connected
     label(115,toolbar+1,muted,"Online")
   else
     label(115,toolbar+1,muted,"Local")

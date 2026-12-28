@@ -18,6 +18,57 @@ static unsigned frame,column,line,step;
 #include "tmds_receiver.hpp"
 #include "hdmi_receiver.hpp"
 
+#ifdef STATION
+// An independent, read-only SPI peripheral. The separate RTL NOR bench
+// covers writes. This replay must never enable writes or send a USB mount.
+struct Resident {
+    std::vector<uint8_t> disc=std::vector<uint8_t>(0x61000);
+    unsigned bits=0,command=0,transactions=0;
+    bool clk=false,cs=true,done=false;
+    Resident(){
+        auto *f=std::fopen("build/link-station.bin","rb");
+        if(!f || std::fread(disc.data(),1,disc.size(),f)!=disc.size())fail("missing SPI fixture");
+        std::fclose(f);
+    }
+    void edge(Vscanout &t){
+        if(t.change)fail("unexpected ER1 traffic during local replay");
+        if(!t.nor_cs && cs){
+            if(t.nor_clk)fail("SPI select with clock high");
+            command=bits=0;
+        }
+        if(!t.nor_cs && t.nor_clk && !clk){
+            if(bits<32)command=(command<<1)|t.nor_out;
+            ++bits;
+            if(bits==8 && command!=(transactions?3u:0x9fu))fail("unexpected SPI operation",command);
+        }
+        if(!t.nor_cs && !t.nor_clk && clk){
+            if(!transactions && bits>=8 && bits<32)
+                t.nor_in=(0x0b4017u>>(31-bits))&1;
+            else if(transactions==1 && bits>=32 && (bits-32)/8<disc.size())
+                t.nor_in=(disc[(bits-32)/8]>>(7-bits%8))&1;
+            else t.nor_in=1;
+        }
+        if(t.nor_cs && !cs){
+            if(!transactions){
+                if(bits!=32)fail("JEDEC length",bits,32);
+                if(t.pass!=3 || t.reads<2097152 || t.writes<4194304)fail("skipped SDRAM test");
+            }else if(transactions==1){
+                if(command!=0x03100000 || bits!=32+8*0x60008)fail("wrong system read",command);
+            }else if(transactions<20){
+                const unsigned want=0x03200000+((transactions-2)<<15);
+                if(command!=want || bits!=160)fail("wrong file header",command,want);
+            }else fail("unexpected extra SPI transaction");
+            ++transactions;
+        }
+        if(t.mounted && !done){
+            if(transactions!=20 || !t.nor_cs)fail("premature disc mount",transactions,20);
+            std::printf("PASS frame %u full RAM sweep, SPI system disc and 18 local headers without ER1\n",frame);
+            done=true;
+        }
+        clk=t.nor_clk;cs=t.nor_cs;
+    }
+};
+#else
 struct Sector { uint32_t number,words[16]; };
 struct Mount {
     std::vector<Sector> blocks;
@@ -73,6 +124,7 @@ struct Mount {
     }
 };
 
+#endif
 struct Actions {
     static constexpr size_t area=1280*720;
     std::array<uint32_t,area> pixels;
@@ -141,11 +193,18 @@ struct Actions {
 static Actions *actions;
 int main(){
     prepare();
+#ifdef STATION
+    Resident disc;
+#else
     Mount mount;
+#endif
     actions=new Actions();
     HdmiReceiver receiver(14,0);
     VerilatedContext context;context.threads(1);
     Vscanout t(&context);
+#ifdef STATION
+    t.nor_in=1;
+#endif
     t.sys=t.clk=t.lock=t.change=0;t.rx=1;
     for(int i=0;i<18;i++)t.packet[i]=0;
     t.eval();
@@ -187,15 +246,23 @@ int main(){
             }
             const bool rising=(0x129>>(k%11))&1;
             if(rising){
+#ifndef STATION
                 if(!mount.done)mount.poll(t);
                 else if(t.mounted&&frame%30==0&&!k&&t.ready)mount.send(t,0xb201,0x111c,0);
+#endif
                 if(t.mounted)actions->tick(t);
                 if(t.swap)++swaps;
             }
             receiver.pixel(rising&&t.fire,t.a,line,column,frame);
             t.clk=0;t.sys=rising;t.eval();
+#ifdef STATION
+            if(rising)disc.edge(t);
+#endif
         }
         if(drain){
+#ifdef STATION
+            if(!disc.done)fail("standalone boot was not observed");
+#endif
             receiver.summary(scans);
             if(visible!=921600ull*scans||receiver.events!=1||!receiver.audible||
                 step!=13||t.good!=actions->accepted||t.mode!=0||!t.mounted)

@@ -29,14 +29,23 @@ def script():
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wsl",metavar="DISTRO",help="Linux distribution with make, g++ and Python 3")
+    parser.add_argument("--station",action="store_true",help="boot through SPI pins without any PC disc traffic")
     args=parser.parse_args()
     check_media()
     for name in ("effects","beacon_link"):
-        subprocess.run(["node","tests/"+name+".js"],cwd=ROOT,check=True)
+        extra=["--station"] if name=="beacon_link" and args.station else []
+        subprocess.run(["node","tests/"+name+".js",*extra],cwd=ROOT,check=True)
     script()
     modules="cpu video phy display effects av serial beacon_io host sdram memcheck desktop underlay beacon_system beacon"
-    receiver=compile_model(args.wsl,"beacon_scanout","build/beacon-link","beacon_link.cpp",[
-        "-DGENESIS_AUDIO","-DBEACON",*("rtl/"+name+".v" for name in modules.split()),
+    flags=[]
+    if args.station:
+        from .station import image
+        (BUILD/"link-station.bin").write_bytes(image())
+        modules+=" station"
+        flags=["-DSTATION","-CFLAGS","-DSTATION"]
+    directory="build/station-link" if args.station else "build/beacon-link"
+    receiver=compile_model(args.wsl,"beacon_scanout",directory,"beacon_link.cpp",[
+        "-DGENESIS_AUDIO","-DBEACON",*flags,*("rtl/"+name+".v" for name in modules.split()),
         "tests/sdr_chip.v","tests/beacon_scanout.v"])
     subprocess.run(receiver,cwd=ROOT,check=True)
 

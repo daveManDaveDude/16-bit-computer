@@ -34,7 +34,11 @@ module beacon_system(
     wire [15:0] left;
     wire store,emit,send,halted;
     reg [15:0] rom[0:16383],ram[0:4095];
+`ifdef STATION
+    initial $readmemh("build/station-loader.hex",rom);
+`else
     initial $readmemh("build/loader.hex",rom);
+`endif
     reg [15:0] rom_q,ram_q;
     reg [13:0] cursor;
     reg [14:0] compiled;

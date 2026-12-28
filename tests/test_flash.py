@@ -38,6 +38,7 @@ class Cable:
     flags=0x6020
     params=SFDP
     refusal=bad_program=bad_erase=False
+    allow_disc=False
     def __init__(self,data):
         self.data=bytearray(data)
         self.enabled=False
@@ -78,7 +79,8 @@ class Cable:
             assert len(body)==1
             self.enabled=False
             return
-        assert not self.busy and self.enabled and p<909312
+        assert not self.busy and self.enabled
+        assert p<909312 or (self.allow_disc and opcode==2 and 0x100000<=p<0x161000)
         self.enabled=False
         self.busy=1
         self.writes.append((opcode,p))
@@ -141,23 +143,32 @@ class Cable:
         return out
 
 
-def roundtrip(old,new):
+def roundtrip(old,new,disc=None):
     cable=Cable(old)
+    cable.allow_disc=disc is not None
+    after_media=old
+    if disc is not None:
+        from tools.station import BASE,END
+        after_media=old[:BASE]+disc+old[END:]
     with tempfile.TemporaryDirectory() as base,patch.object(flash,"Link",return_value=cable):
         folder=Path(base)
-        flash.update("install",new,folder=folder)
-        expected=new+old[len(new):]
+        flash.update("install",new,folder=folder,disc=disc)
+        expected=new+after_media[len(new):]
         assert cable.data==expected
         saved,=folder.glob("*/startup.bin")
         assert flash.load_backup(saved,cable.serial)==old
         count=len(cable.writes)
         if new!=old[:len(new)]:
-            assert count and cable.writes[-1]==(2,0)
+            assert count
+            if new[:flash.SECTOR]!=old[:flash.SECTOR]:
+                assert cable.writes[-1]==(2,0)
         assert cable.reboots==1
         flash.update("restore",old[:flash.STREAM_SIZE],backup_file=saved,folder=folder)
-        assert cable.data==old and cable.reboots==2
+        # Restoring a boot image must never roll back newer files or erase
+        # the newly staged system disc.
+        assert cable.data==after_media and cable.reboots==2
         assert sum(1 for _ in folder.glob("*/startup.bin"))==2
-    print("PASS simulated install and restore, all bytes identical.",count,
+    print("PASS simulated install and restore, every byte as expected.",count,
           "erase/page operations to install,",len(cable.writes)-count,"to restore")
 
 
@@ -312,4 +323,6 @@ if __name__=="__main__":
     parser.add_argument("backup",type=Path)
     parser.add_argument("--profile",choices=flash.PROFILES,default="tv")
     args=parser.parse_args()
-    roundtrip(flash.load_backup(args.backup),flash.startup(args.profile))
+    from tools.station import image as local_disc
+    roundtrip(flash.load_backup(args.backup),flash.startup(args.profile),
+              local_disc() if args.profile=="station" else None)

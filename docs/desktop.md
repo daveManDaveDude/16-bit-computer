@@ -6,14 +6,16 @@ Beacon has a desktop in the style of an early home computer. The menu
 bar belongs to the desktop, the icons along the bottom open applications
 and the front window receives the keyboard. The G16 runs the window manager,
 editor, compiler and game. On the Tang it also draws the display and makes
-the HDMI sound. The PC supplies files, a clock and input over one USB cable.
+the HDMI sound. The standalone build uses a [local disc](flash-disc.md).
+Both builds can use the PC keyboard and mouse over the same USB cable.
 
 ## First five minutes
 
 | Starting point | What to do |
 | --- | --- |
 | The Tang says **Waiting for the PC system disc** | Run **Keyboard and Mouse.cmd** once. The PC sends the desktop, Forge, Sundiver, artwork and your files. Leave the window open for controls and saving. |
-| The lighthouse and editor are already on HDMI | Run **Keyboard and Mouse.cmd**. This reconnects without resetting the session. |
+| The lighthouse appears by itself and the dock says **Flash** | Run **Keyboard and Mouse.cmd** for input only. Ctrl+S saves on the Tang. |
+| The USB desktop is already on HDMI | Run **Keyboard and Mouse.cmd**. This reconnects without resetting the session. |
 | The Tang has just powered up into Sundiver | Close any other Tang tools. Run **Beacon Desktop.cmd** to start a fresh desktop in temporary SRAM. It opens the input window too. |
 | You want to try it without the Tang | Extract the whole [release](https://github.com/daveManDaveDude/16-bit-computer/raw/refs/heads/main/release/Genesis16.zip). Open **build/Beacon.html** or **Try Beacon.cmd**. No server or FPGA driver is needed. |
 
@@ -42,9 +44,10 @@ follow the [USB troubleshooting guide](input.md#if-windows-cannot-find-the-tang)
 
 Save before powering down or starting another SRAM image. The desktop
 session, running programs, unsaved text and undo history are volatile.
-The launchers above leave the startup flash alone. To make the Beacon
-prompt appear on every power-up, [install 650B once](startup.md) with
-**Flash Beacon.cmd**. Saved documents and preferences stay on the PC.
+The launchers above leave the boot configuration alone. For a permanent
+desktop, [choose a startup image](startup.md). **Flash Standalone Beacon.cmd**
+installs 55D9 for local boot and storage. **Flash Beacon.cmd** installs
+650B for a PC-backed desktop.
 
 ## Windows and accessories
 
@@ -104,7 +107,13 @@ browsers that reserve F12.
 
 ## Where files go
 
-**On the Tang**, the default disc is the **Beacon Files** folder beside
+**On standalone Beacon**, the Tang stores the examples, saved files and
+preferences in flash. Wait for **Saved to Disc** before powering off. A
+Control change takes about three seconds to persist. **Copy Tang Files.cmd**
+exports saved files and settings into a new folder under **Recovered Files**.
+Opening or closing the input window leaves the disc connected.
+
+**On USB Beacon**, the default disc is the **Beacon Files** folder beside
 the launchers. An empty folder receives example files on first use. To
 use another project at the startup prompt, drop its folder onto **Keyboard
 and Mouse.cmd**. To reconnect, drop the same folder there again. Dropping
@@ -138,7 +147,7 @@ of **Beacon.html**. Reopen that same address to use it again. Export
 important text with **Ctrl+Shift+S**. Browser storage may be unavailable
 in private browsing or disappear when browser data is cleared.
 
-Both implementations fit eight documents per disc. A file holds up to
+All three environments fit eight documents per disc. A file holds up to
 8,159 printable ASCII characters, including line breaks, and up to 512
 lines. A filename starts with 1–19 letters, digits, underscores or hyphens,
 followed by `.gl` or `.txt`. Windows device names are reserved. Save as

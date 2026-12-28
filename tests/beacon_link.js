@@ -19,7 +19,7 @@ for(const [start,end] of [[0,0x4000],[0x6000,0x14000],[0x20000,0x30000]]){
     }
 }
 fs.closeSync(fd);
-b.clock=17*256+28;
+if(!process.argv.includes("--station"))b.clock=17*256+28;
 function key(code){b.frame(undefined,undefined,0,code);b.frame();}
 function click(x,y){b.frame(x,y,128);b.frame();}
 function scene(name){

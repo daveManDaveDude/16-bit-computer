@@ -1,4 +1,4 @@
-"""Bundle the offline simulators, three Tang images and source in a portable zip."""
+"""Bundle the offline simulators, four Tang images and source in a portable zip."""
 import argparse
 import hashlib
 import json
@@ -21,10 +21,10 @@ SOURCES = {
     "desktop": """
         apps.gl compiler.gl editing.gl editor.gl main.gl shell.gl system.gl volume.gl""",
     "firmware": """
-        loader.gl""",
+        loader.gl station.gl""",
     "docs": """
         architecture.md audio.md desktop.md forge.md glimmer.md journal.md lab.md orbit.md play.md
-        input.md startup.md testing.md""",
+        input.md startup.md flash-disc.md testing.md""",
     "docs/images": """
         desktop.png desk-large.png desk-control.png desk-memory.png desk-forge.png
         beacon.png carrier.png game.png guide.png memory.png nova.png orbit.png
@@ -37,7 +37,7 @@ SOURCES = {
     "rtl": """
         beacon.v beacon_io.v beacon_system.v desktop.v host.v memcheck.v sdram.v underlay.v
         av.v bars.v cpu.v display.v effects.v phy.v probe.v serial.v system.v tang.cst
-        timing.sdc top.v video.v workshop.v""",
+        timing.sdc top.v video.v workshop.v station.cst station.v""",
     "scripts": """
         beacon-clocks.py beacon_hdmi.py setup-cad.ps1""",
     "software": """
@@ -45,15 +45,15 @@ SOURCES = {
     "tests": """
         beacon.js beacon_cpu.js beacon_io_tb.v beacon_system_tb.v desktop_tb.v host_tb.v
         beacon_link.cpp beacon_link.js beacon_scanout.v serializer.vh tmds_receiver.hpp
-        sdr_chip.v sdram_tb.v test_beacon.py
+        sdr_chip.v sdram_tb.v test_beacon.py nor.v station_tb.v test_station.py
         __init__.py av_tb.v blank_tb.v columns.js controller_check.py core_tb.v desktop.js
         desk_check.py desk_tb.v desk_system_tb.v effects.js effects_tb.v endurance.js endurance_tb.v forge.js forge_tb.v
         gameplay.js hdmi_receiver.hpp link_tb.v phase_check.vh rewind.js scanout.cpp scanout.js scanout.v switch_tb.v
         pointer.js simulator.js test_audio.py test_cells.py test_cli.py test_core.py test_desk.py test_flash.py test_forge.py
-        test_glimmer.py test_hdmi.py test_links.py test_pad.py test_video.py test_workshop.py
+        test_glimmer.py test_hdmi.py test_links.py test_pad.py test_video.py test_workshop.py station_check.vh
         uart_tb.v video_tb.v workshop_tb.vh""",
     "tools": """
-        beacon.py beacon_link.py beacon_rtl.py beacon_test.py desktop.py volume.py
+        beacon.py beacon_link.py beacon_rtl.py beacon_test.py desktop.py volume.py station.py
         __init__.py board.py bootstrap.py build.py desk.py device_test.py disk.py endurance.py flash.py
         forge_rtl.py fpga.py gallery.py hdmi.py native.js pack.py pad.py pad_audio.py prove.py
         replay.py scanout.py serve.py tang.py verify.py web.py workshop.py""",
@@ -66,6 +66,8 @@ FILES = [
     ".gitattributes", ".gitignore", "README.md", "Play Sundiver.cmd", "Load FPGA.cmd",
     "Back Up Flash.cmd", "Flash Startup.cmd", "Flash Beacon.cmd", "Keyboard and Mouse.cmd", "Restore Startup.cmd",
     "Beacon Desktop.cmd", "Check Tang USB.cmd", "Try Beacon.cmd", "Save Editor Copy.cmd",
+    "Flash Standalone Beacon.cmd", "Copy Tang Files.cmd",
+    "build/station.fs", "build/board-station.json", "build/station-loader.hex",
     "build/Beacon.html", "build/beacon.fs",
     "build/board-beacon.json", "build/beacon-os.json", "build/disc.json", "build/fabric.json",
     "build/beacon.hex", "build/loader.hex", "build/face.hex", "build/icons.hex",
@@ -96,7 +98,7 @@ def check_links(data):
 
 
 def board_image(variant):
-    image=BUILD/("beacon.fs" if variant=="-beacon" else "genesis"+variant+".fs")
+    image=BUILD/(variant[1:]+".fs" if variant in ("-beacon","-station") else "genesis"+variant+".fs")
     manifest=json.loads((BUILD/("board"+variant+".json")).read_text(encoding="ascii"))
     for path,sha in manifest["inputs"].items():
         if digest((ROOT/path).read_bytes())!=sha:
@@ -130,6 +132,9 @@ def package(output):
     desktop_bundle()
     check_media()
     desk=check_board("-beacon")
+    local=check_board("-station")
+    from .station import image,check_image
+    check_image(image())
     code=check_board("")
     tv=check_board("-audio")
     data = {}
@@ -143,15 +148,18 @@ def package(output):
         "Extract the entire archive. Both browser versions work offline.\r\n\r\n"
         "BEACON 2 DESKTOP\r\n"
         "Open build/Beacon.html or Try Beacon.cmd for the 720p simulator.\r\n"
-        "Connect the Tang by USB and HDMI. If you see the Beacon system disc\r\n"
-        "prompt or the lighthouse, run only Keyboard and Mouse.cmd. It supplies\r\n"
-        "the desktop and your files at startup or resumes the current session.\r\n"
+        "On the Tang, power up and look at HDMI. If you see the lighthouse or\r\n"
+        "the PC system disc prompt, run only Keyboard and Mouse.cmd.\r\n"
+        "With Flash in the lower right, Beacon starts and saves on the Tang.\r\n"
+        "At the system disc prompt the PC supplies the desktop and files.\r\n"
         "If you see Sundiver, try Beacon Desktop.cmd for a new session in SRAM.\r\n"
         "Keep the window focused, press F11 and switch to the Tang's input.\r\n"
         "Check Tang USB.cmd tests USB availability without resetting the board.\r\n"
         "F2 enlarges text. Click Sum.gl and press F5. Forge should report 02026.\r\n"
         "F8 or F12 returns from a running program. F1 opens the guide.\r\n"
-        "Ctrl+S saves on the PC in Beacon Files. The browser has its own disc.\r\n"
+        "Ctrl+S saves to the active disc. Wait for Saved to Disc before unplugging.\r\n"
+        "Copy Tang Files.cmd copies saved local files to a new PC folder.\r\n"
+        "The USB desktop uses Beacon Files. The browser has its own disc.\r\n"
         "To rescue the editor with the input window closed, use Save Editor Copy.cmd.\r\n"
         "See docs/desktop.md before starting a different project.\r\n\r\n"
         "SUNDIVER AND THE CIRCUIT WORKBENCH\r\n"
@@ -174,9 +182,10 @@ def package(output):
         "Switching away from the PC window pauses input. See docs/input.md.\r\n\r\n"
         "OPTIONAL PERMANENT STARTUP\r\n"
         "Read docs/startup.md first. Install just once. Choose one image.\r\n"
+        f"Flash Standalone Beacon.cmd (FLASH {local:04X}) boots and saves on the Tang.\r\n"
         f"Flash Beacon.cmd  (FLASH {desk:04X}) starts Beacon at the PC system disc prompt.\r\n"
         f"Flash Startup.cmd (FLASH {tv:04X}) starts Sundiver with TV sound.\r\n"
-        "Both replace the current startup image. Keep USB power connected\r\n"
+        "These replace the current startup image. Keep USB power connected\r\n"
         "until verification finishes. Save the backups folder outside this release.\r\n"
         "Restore Startup.cmd needs startup.bin and its matching startup.json.\r\n\r\n"
         "Read docs/play.md and docs/orbit.md for controls and BASIC.\r\n"
@@ -187,7 +196,7 @@ def package(output):
         "The archive includes the full source, artwork generators and tests.\r\n"
         "See README.md to build it and docs/testing.md to run verification.\r\n"
         "https://github.com/daveManDaveDude/16-bit-computer\r\n"
-        f"TV {tv:04X}   Workshop {code:04X}   Desktop {desk:04X}   {len(sim['rom'])} game ROM words\r\n").encode("ascii")
+        f"TV {tv:04X}   Workshop {code:04X}   USB {desk:04X}   Standalone {local:04X}   {len(sim['rom'])} game ROM words\r\n").encode("ascii")
     check_links(data)
     data["SHA256SUMS.txt"]="".join(digest(b)+"  "+p+"\n" for p,b in data.items()).encode("ascii")
     with ZipFile(output,"w") as z:
@@ -198,7 +207,7 @@ def package(output):
         for path,b in data.items():
             if z.read("Genesis16/"+path)!=b:
                 raise OSError(f"Archive failed readback for {path}")
-    print(f"Verified {output.name} ({output.stat().st_size:,} bytes), TV {tv:04X}, Workshop {code:04X}, Beacon {desk:04X}")
+    print(f"Verified {output.name} ({output.stat().st_size:,} bytes), TV {tv:04X}, Workshop {code:04X}, Beacon {desk:04X}, standalone {local:04X}")
 
 
 if __name__ == "__main__":

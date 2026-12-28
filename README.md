@@ -12,8 +12,11 @@ Extract the ZIP. Open **build/Beacon.html** in a browser to try the desktop
 offline. On a Tang Nano 20K connected by USB and HDMI, use the screen to
 choose your Windows launcher.
 
-* **Waiting for the PC system disc** or **lighthouse desktop**. Run only
-  **Keyboard and Mouse.cmd**. It supplies the desktop and your files on
+* **Lighthouse desktop with Flash at the bottom right**. The Tang has
+  booted from its [own disc](docs/flash-disc.md). Run **Keyboard and
+  Mouse.cmd** for input only. **Ctrl+S** saves to the Tang.
+* **Waiting for the PC system disc** or a running **USB desktop**. Run
+  **Keyboard and Mouse.cmd**. It supplies the desktop and PC folder on
   first connection and resumes a running session on later connections.
 * **Sundiver title**. Run **Beacon Desktop.cmd** for a fresh desktop in
   temporary SRAM. To boot Beacon at every power-up, follow the
@@ -31,8 +34,9 @@ HDMI input.
 
 Beacon uses the board's 8 MiB of SDRAM. Its [window manager](desktop/shell.gl),
 [editor](desktop/editor.gl), [accessories](desktop/apps.gl) and [compiler](compiler/forge.gl)
-are Glimmer programs. The PC lends a folder, clock and controls to the
-board. The simulator uses its own browser storage. Read the [desktop
+are Glimmer programs. The standalone desktop keeps its files and
+preferences in flash. The USB desktop borrows a PC folder and clock.
+The simulator uses its own browser storage. Read the [desktop
 guide](docs/desktop.md) for file limits, shortcuts and the memory map.
 
 ## Start with Sundiver
@@ -49,7 +53,7 @@ You can also right-click the picture for Beacon, click an app, or hold
 the left button to steer and shoot.
 
 The ZIP contains the full source, artwork generators, manuals and tests
-alongside both offline simulators and three FPGA images. Start with
+alongside both offline simulators and four FPGA images. Start with
 **START HERE.txt** in the extracted folder.
 
 ## Play on the Tang Nano 20K
@@ -66,15 +70,17 @@ pause or two and a half seconds for Beacon.
 | **Beacon Desktop.cmd** | 650B | Start the 720p desktop in SRAM with HDMI sound, a PC folder and the on-board compiler. |
 | **Load HDMI Sound.cmd** | D863 | Try the game in SRAM at 720p60 with [48 kHz stereo effects](docs/audio.md) through the TV. |
 | **Load FPGA.cmd** | BDD7 | Try Workshop in SRAM, with video-only output, a compiler and replaceable cartridges. |
-| **Flash Beacon.cmd** | 650B | [Install Beacon 2](docs/startup.md). After power-up, run **Keyboard and Mouse.cmd** for the desktop. |
+| **Flash Standalone Beacon.cmd** | 55D9 | [Install the local desktop](docs/flash-disc.md). The Tang boots and saves files without a PC. |
+| **Flash Beacon.cmd** | 650B | [Install USB Beacon](docs/startup.md). After power-up, run **Keyboard and Mouse.cmd** to supply the PC system disc. |
 | **Flash Startup.cmd** | D863 | [Install the TV image](docs/startup.md) to start automatically at power-up. |
-| **Save Editor Copy.cmd** | 650B | Recover a text copy from a powered desktop with the input window closed. |
-| **Keyboard and Mouse.cmd** | All three | [Connect the controls](docs/input.md) over the existing USB cable. On 650B it also supplies the system disc. |
-| **Check Tang USB.cmd** | All three | [Check the USB connection](docs/input.md#if-windows-cannot-find-the-tang) without starting a new session. |
+| **Copy Tang Files.cmd** | 55D9 | Export saved files and preferences to a fresh folder on the PC. |
+| **Save Editor Copy.cmd** | 55D9, 650B | Recover a text copy from a powered desktop with the input window closed. |
+| **Keyboard and Mouse.cmd** | All four | [Connect the controls](docs/input.md) over the existing USB cable. On 650B it also supplies the system disc. |
+| **Check Tang USB.cmd** | All four | [Check the USB connection](docs/input.md#if-windows-cannot-find-the-tang) without starting a new session. |
 
 The four-digit IDs are hexadecimal checksums of the FPGA builds. The
 board reports this value as USERCODE. D863 and BDD7 run the same Sundiver
-and Beacon 1.1 ROM. 650B launches it from the desktop. Only the explicit
+and Beacon 1.1 ROM. Both desktops launch it from the dock. Only the explicit
 flash or restore commands replace the startup image. They take a verified
 local backup first. **Keep USB power connected until verification finishes.**
 You can try any temporary build and cycle power to return to the
@@ -171,7 +177,8 @@ stereo sample against the game commands and browser sound generator.
 The verification build leaves the board untouched. To configure volatile SRAM
 on Windows run `python -m tools.board --load-audio` for TV play or
 `python -m tools.board --load` for Workshop. For Beacon 2 use
-`python -m tools.beacon --load`. Run `python -m tools.desk`
+`python -m tools.beacon --load` for the temporary USB version.
+`python -m tools.station` checks the standalone disc offline. Run `python -m tools.desk`
 for serial controls, `python -m tools.pad` for debugging or
 `python -m tools.flash` for an offline preview of the startup choices.
 See [testing](docs/testing.md) for physical replays

@@ -5,7 +5,16 @@ four-digit hexadecimal codes identify the builds in this release. Each
 is a 16-bit checksum that the FPGA reports as USERCODE. The installer
 also checks the full bitstream against its SHA-256 manifest.
 
-## Beacon 2 desktop · 650B
+## Standalone Beacon 2 · 55D9
+
+**The desktop opens as soon as the Tang finishes starting.** No PC loader
+or file service is needed. Look for **Flash** in the lower right. Run
+**Keyboard and Mouse.cmd** only when you want the PC controls. The Tang
+stores the examples, your saved files and preferences on its own chip.
+Use **Copy Tang Files.cmd** to export the saved documents to a fresh PC
+folder. See the [local disc guide](flash-disc.md).
+
+## USB Beacon 2 · 650B
 
 **If you see “Waiting for the PC system disc”, run only Keyboard and
 Mouse.cmd.** The Tang has already loaded 650B and checked its 8 MiB of
@@ -46,6 +55,7 @@ terminals and other programming tools first.
 | Try the game and TV speakers | **Load HDMI Sound.cmd** | Keeps the current startup image |
 | Compile or change cartridges | **Load FPGA.cmd** | Keeps the current startup image |
 | Copy the entire boot chip | **Back Up Flash.cmd** | Reads twice and restarts the board |
+| Boot into the desktop without the PC | **Flash Standalone Beacon.cmd** | Installs 55D9 and its system disc after confirmation |
 | Start at the Beacon system disc prompt | **Flash Beacon.cmd** | Installs the desktop image after confirmation |
 | Make the game start automatically | **Flash Startup.cmd** | Installs the TV image after confirmation |
 | Go back to a saved image | **Restore Startup.cmd** | Replaces the startup stream after confirmation |
@@ -58,10 +68,11 @@ image back. There is no reason to reflash on every run.
 1. Try **Beacon Desktop.cmd** for the desktop or **Load HDMI Sound.cmd**
    for the game. Check the display and controls. Save your work and
    close other Tang windows.
-2. For Beacon, run **Flash Beacon.cmd** and type `FLASH 650B`. For the
-   game, run **Flash Startup.cmd** and type `FLASH D863`. Use the code
-   displayed by your copy. Press Enter to cancel. No board access occurs
-   before confirmation.
+2. For the local desktop, run **Flash Standalone Beacon.cmd** and type
+   `FLASH 55D9`. For the USB desktop, use **Flash Beacon.cmd** and
+   `FLASH 650B`. For the game, use **Flash Startup.cmd** and `FLASH D863`.
+   Use the code displayed by your copy. Press Enter to cancel. No board
+   access occurs before confirmation.
 3. **Keep power and USB connected.** The picture disappears and the
    running session ends. Allow several minutes for backup, programming,
    verification and restart. Keep the window open until the result appears.
@@ -69,8 +80,9 @@ image back. There is no reason to reflash on every run.
    second installation of an identical image, expect a message that all
    writes were skipped.
 5. After success, remove and restore power without running a loader.
-   For Beacon, confirm the disc prompt and run **Keyboard and Mouse.cmd**
-   to check the desktop and pointer. For Sundiver, confirm the title and
+   For 55D9, look for the lighthouse and **Flash** before opening any PC
+   tools. For 650B, look for the disc prompt. In either case, run
+   **Keyboard and Mouse.cmd** to check the pointer. For Sundiver, confirm the title and
    game effects. This cold start tests a separate path from the automatic
    reload performed by the tool.
 
@@ -92,6 +104,11 @@ The tool checks these before restoring. It accepts the supported raw
 uncompressed startup format. Keep an older known-good pair if a later
 backup was taken during recovery.
 
+Restoring a boot configuration leaves the system disc and local files
+in place. A backup of a standalone Tang contains copies of its data.
+To [recover the files](flash-disc.md#get-a-copy-on-the-pc) separately,
+use `python -m tools.station --recover "path\to\startup.bin"`.
+
 If the tool stops, keep the messages and the original backup. A failure
 after erasing begins can leave the board without a working startup image.
 After the tool exits and power is stable, use **Load HDMI Sound.cmd** for
@@ -106,6 +123,7 @@ A timeout alone does not justify writing the chip again.
 python -m tools.flash
 python -m tools.flash --check "path\to\startup.bin"
 python -m tools.flash --backup
+python -m tools.flash --install station
 python -m tools.flash --install beacon
 python -m tools.flash --install tv
 python -m tools.flash --install workshop
@@ -117,6 +135,13 @@ Use `--serial` with the debugger serial number without the channel suffix
 to select one device. The optional Workshop image **BDD7** starts with
 video only and supports [replaceable cartridges](forge.md).
 
+For testing, `python -m tools.flash --prepare-station` stages just the
+system disc on unused pages, verifies all 8 MiB and restarts the existing
+configuration. It requires the typed phrase `PREPARE DISC`. To try the
+standalone logic in SRAM after that step, use
+`python -m tools.tang --sram build/station.fs`. The regular standalone
+installer includes disc preparation and skips it when the disc matches.
+
 ## Boundaries and verification
 
 The [installer](../tools/flash.py) uses the board's existing JTAG
@@ -127,6 +152,10 @@ No chip erase or automatic removal of protection is available.
 
 * Before writing, two reads of 8 MiB use different chunk sizes. The
   backup is flushed to disk and checked again before any sector changes.
+* The standalone installer uses a separate, page-only writer at
+  `100000–160FFF` and checks the reserved [file banks](flash-disc.md#flash-map).
+  It refuses incompatible occupied pages and never erases a system page.
+  The configuration writer stays confined to the original boot area.
 * The 907,418-byte configuration spans 222 sectors. Each changed 4 KiB
   sector is rechecked before erasing, then checked for erase and program
   success. Pages are 256 bytes. The first sector and sync page come last.

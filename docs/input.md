@@ -7,17 +7,23 @@ mouse pointer, menus and application windows on HDMI.
 
 ## Beacon 2 desktop
 
-If [Beacon 2 is installed](startup.md), power up the Tang and run only
-**Keyboard and Mouse.cmd**. At **Waiting for the PC system disc** it
-loads the desktop from the PC. If you already see the lighthouse it
-reconnects to the same session. **Beacon Desktop.cmd** starts a fresh
-session in temporary SRAM, including when the Tang boots into Sundiver.
+Power up the Tang and run only **Keyboard and Mouse.cmd** if either
+[Beacon desktop is installed](startup.md).
+
+* **55D9** opens the lighthouse desktop by itself. The input window
+  says **Tang flash · Input only**. There is no PC folder, clock service
+  or background file traffic. **Ctrl+S** saves on the board.
+* **650B** shows **Waiting for the PC system disc**. The launcher
+  supplies the desktop from the PC or reconnects to a running session.
+  **Ctrl+S** saves in the folder named in the input window.
+
+**Beacon Desktop.cmd** starts a fresh USB session in temporary SRAM,
+including when the Tang boots into standalone Beacon or Sundiver.
 
 Leave the input window focused and press **F11** before switching to the
-TV input. Press **F2** for large editor text. The window title shows the
-active PC folder. To use another project at startup, drop a folder onto
-the launcher you use. Drop the same folder onto **Keyboard and Mouse.cmd**
-when reconnecting. See the
+TV input. Press **F2** for large editor text. To work on a PC project,
+drop a folder onto **Beacon Desktop.cmd**. Drop the same folder onto
+**Keyboard and Mouse.cmd** when reconnecting. See the
 [desktop guide](desktop.md) for editing, building and saving.
 
 ## If Windows cannot find the Tang
@@ -107,8 +113,9 @@ the two-button controls.
 The [onboard debugger](https://wiki.sipeed.com/hardware/en/tang/tang-nano-20k/nano-20k.html)
 has two channels. The [Windows bridge](../tools/desk.py) checks the
 Genesis signature on JTAG A and confirms a neutral report has reached
-the FPGA over UART B. For Beacon 1.1 it releases A after that handshake.
-For Beacon 2 it keeps A open for the mounted folder and clock. All normal
+the FPGA over UART B. For Beacon 1.1 and standalone Beacon it releases A
+after that handshake. Only USB Beacon keeps A open for the mounted
+folder and clock. All normal
 input travels one way over B at **115200 baud, 8 data bits, no parity,
 one stop bit, no flow control**. The PC sends no video.
 
@@ -162,8 +169,10 @@ character. Firmware masks off the position when decoding text. Read the
 ### Input report version 2
 
 The bridge checks the input version on channel A before sending a
-report. Beacon 2 uses `4702 534C` at the end of probe reply `5004`.
-It keeps the SLIP envelope and CRC from version 1. Six bytes precede
+report. USB Beacon uses `4702 534C` at the end of probe reply `5004`.
+Standalone Beacon returns `4703 534C`. Its launcher verifies the disc
+and a neutral UART report, closes channel A and retains just UART B.
+Both keep the SLIP envelope and CRC from version 1. Six bytes precede
 the CRC. Here `x` and `y` are absolute positions in the 1280 × 720 raster.
 
 | Byte | Meaning |
@@ -186,25 +195,28 @@ with their coordinates. The receiver queues eight button changes and
 switch clears pending input. The [desktop supervisor](../desktop/shell.gl)
 reads a stable input snapshot between page swaps.
 
-The [PC disc service](../tools/beacon.py) has its own worker so that
+On 650B, the [PC disc service](../tools/beacon.py) has its own worker so that
 verifying a file on channel A cannot hold a mouse release on channel B.
 An idle bridge queries the disc every 750 ms and supplies local hours
 and minutes. A pending save or preference change gets a second check
 after 40 ms. Keyboard and pointer reports continue independently.
-After three seconds
-without one the clock disappears and Beacon marks its disc offline.
+After three seconds without a heartbeat the clock disappears and
+USB Beacon marks its disc offline. Standalone Beacon keeps its disc
+available even when no input window is open.
 The [volume](../tools/volume.py) accepts only simple ASCII text files
 inside the chosen directory.
 
 ## With the PC off
 
-The installed TV image already plays from its buttons. A standalone
-wireless keyboard and mouse still need a host. The next experiment is a
+Standalone Beacon boots to the desktop from USB power alone. The TV
+game image D863 plays from its buttons. A wireless keyboard and mouse
+still need a host. The next experiment is a
 small Bluetooth-capable Linux board with a USB host port. Pair the two
 devices there, use its existing [input subsystem](https://www.kernel.org/doc/html/latest/input/input.html)
 and translate key, motion, button and wheel [events](https://www.kernel.org/doc/html/latest/input/event-codes.html)
-into the reports above. Accumulate relative motion into a bounded 320 × 180
-position. Confirm that the host can power the Tang and drive UART B before
+into the reports above. Accumulate relative motion into a bounded
+1280 × 720 position for Beacon 2 or 320 × 180 for the TV game image.
+Confirm that the host can power the Tang and drive UART B before
 choosing that hardware. This route keeps the current FPGA image and USB
 cable and needs no video capture.
 

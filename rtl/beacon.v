@@ -1,6 +1,9 @@
 // Beacon 2 board image. Keep the proven 720p audio link and one physical
 // clock domain for all CPU, SDRAM and USB operations.
 module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
+`ifdef STATION
+    output flash_cs,flash_clk,flash_mosi,input flash_miso,
+`endif
     output [3:0] video_p, output [3:0] video_n,
     output O_sdram_clk, O_sdram_cke, O_sdram_cs_n,
     output O_sdram_ras_n, O_sdram_cas_n, O_sdram_wen_n,
@@ -76,7 +79,12 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
     end
     memcheck check(osc,boot,clear_scratch,clear_heap,pass,test_addr,mask,test_data,done && owner==1,
                    readback,failed,first,observed,expected);
+`ifdef STATION
+    local_disc volume(flash_cs,flash_clk,flash_mosi,flash_miso,
+        osc,boot,ready,strobe,command,arg,tag,payload,pass,failed,
+`else
     beacon_host volume(osc,boot,ready,strobe,command,arg,tag,payload,pass,failed,
+`endif
         mode,options,save,a[3:0],view,mounted,defaults,calendar,save_status,connected,progress,
         host_req,host_addr,host_wr,host_data,done && owner==2,readback);
     wire [20:0] addr=client==0 ? sky_addr : client==1 ? test_addr :
@@ -164,7 +172,11 @@ module top(input osc, input [1:0] key, input rx, output tx, output [5:0] led,
             2:snapshot<={ticks,flags,keys,port_out,8'd0,effect,4'd0,inspect,inspected};
             3:snapshot<={ticks,flags,port_out,events,effect,keys,controls,
                          audio2,restart,locked,present,request};
+`ifdef STATION
+            4:snapshot<={16'h534c,16'h4703,good,bad,5'd0,mx,6'd0,my,9'd0,depth};
+`else
             4:snapshot<={16'h534c,16'h4702,good,bad,5'd0,mx,6'd0,my,9'd0,depth};
+`endif
             5:snapshot<={16'h4243,flags,2'd0,options,state,mode,pass,expected,observed};
             6:snapshot<={16'h4243,pass,failed,first,test_addr,3'd0,16'd0,d2};
             7:snapshot<={16'h4243,calendar,good,bad,save_status,mode,ready,mounted,8'd0,

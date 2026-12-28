@@ -1,0 +1,10 @@
+// Tang Nano 20K config flash is released to user I/O after DONE.
+// CS# stays high through takeover. This variant keeps JTAG enabled.
+IO_LOC "flash_clk" 59;
+IO_LOC "flash_cs" 60;
+IO_LOC "flash_mosi" 61;
+IO_LOC "flash_miso" 62;
+IO_PORT "flash_clk" IO_TYPE=LVCMOS33 PULL_MODE=DOWN DRIVE=8;
+IO_PORT "flash_cs" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_PORT "flash_mosi" IO_TYPE=LVCMOS33 PULL_MODE=DOWN DRIVE=8;
+IO_PORT "flash_miso" IO_TYPE=LVCMOS33 PULL_MODE=UP;

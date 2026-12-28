@@ -150,7 +150,8 @@ def build(name, seed=2):
     BUILD.mkdir(exist_ok=True)
     out = "build/" + name
     files = ["video", "phy", "serial", "probe"]
-    desktop = name == "beacon"
+    station = name == "station"
+    desktop = name == "beacon" or station
     if name == "bars":
         files.append("bars")
     elif desktop:
@@ -164,12 +165,23 @@ def build(name, seed=2):
     options = "-DGENESIS_AUDIO " if audio else ""
     if desktop:
         options += "-DBEACON "
+    if station:
+        files += ["station"]
+        options += "-DSTATION "
     sources = " ".join("rtl/" + f + ".v" for f in files)
     inputs = sources.split()+["rtl/timing.sdc","rtl/tang.cst"]
+    cst = "rtl/tang.cst"
+    if station:
+        inputs.append("rtl/station.cst")
+        cst = "build/station.cst"
+        (ROOT/cst).write_bytes((ROOT/"rtl/tang.cst").read_bytes()+b"\n"+(ROOT/"rtl/station.cst").read_bytes())
     if desktop:
         inputs += ["build/"+f+".hex" for f in ("loader","tiles","raster","pens","face","icons",
                                              "pointer","pens-hd","coast")]
         inputs += ["scripts/beacon-clocks.py","scripts/beacon_hdmi.py","tools/fpga.py"]
+        if station:
+            inputs.remove("build/loader.hex")
+            inputs.append("build/station-loader.hex")
     elif name!="bars":
         inputs += ["build/"+f+".hex" for f in ("program","tiles","raster","sky","pens")]
         inputs.append("build/config.vh")
@@ -192,7 +204,7 @@ def build(name, seed=2):
     layout = out + "-layout.json" if desktop else routed
     run(["nextpnr-himbaechel", "--json", out + ".json", "--write", layout,
          "--device", "GW2AR-LV18QN88C8/I7", "--vopt", "family=GW2A-18C",
-         "--vopt", "cst=rtl/tang.cst", "--freq", "74.25", "--seed", str(seed),
+         "--vopt", "cst="+cst, "--freq", "74.25", "--seed", str(seed),
          "--sdc", "rtl/timing.sdc",
          *(["--pre-place","scripts/beacon-clocks.py","--pre-route","scripts/beacon_hdmi.py"] if desktop else []),
          "--report", out + "-timing.json"], name + "-route.log")
@@ -202,20 +214,22 @@ def build(name, seed=2):
         direct_clock(circuit["modules"]["top"])
         (ROOT/routed).write_text(json.dumps(circuit),encoding='ascii')
         verify_clocks(ROOT/routed)
-    run(["gowin_pack", "-d", "GW2A-18C", "-o", out + ".fs", routed],
+    run(["gowin_pack", "-d", "GW2A-18C", *(["--mspi_as_gpio"] if station else []), "-o", out + ".fs", routed],
         name + "-pack.log")
     if name!="bars":
         if any(sha(path)!=before for path,before in hashes.items()):
             raise RuntimeError("Inputs changed during the build. Rebuild before programming.")
         report = dict(seed=seed, inputs=hashes, bitstream=sha(out+".fs"))
         manifest = "board-beacon.json" if desktop else "board-audio.json" if audio else "board.json"
+        if station:
+            manifest = "board-station.json"
         (BUILD/manifest).write_text(json.dumps(report,indent=2)+"\n",encoding="ascii")
     print(ROOT / (out + ".fs"))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=["bars", "genesis", "genesis-audio", "beacon"], default="genesis", nargs="?")
+    parser.add_argument("target", choices=["bars", "genesis", "genesis-audio", "beacon", "station"], default="genesis", nargs="?")
     parser.add_argument("--seed", type=int, default=2)
     options = parser.parse_args()
     build(options.target, options.seed)

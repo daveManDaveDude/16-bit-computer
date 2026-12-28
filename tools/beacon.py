@@ -1,4 +1,4 @@
-"""Use the Tang as a Beacon 2 workstation. The PC supplies files and input, never the compiler."""
+"""USB disc service, desktop debugger and editor recovery for Beacon 2."""
 import argparse
 from dataclasses import dataclass
 import struct
@@ -47,6 +47,8 @@ class Response:
     def busy(self):return bool(self.flags&512)
     @property
     def mounted(self):return bool(self.flags&1024)
+    @property
+    def local(self):return bool(self.flags&64)
     @property
     def mode(self):return self.flags>>11&3
     @property
@@ -165,6 +167,8 @@ class Desktop:
         return doc
 
     def mount(self,disk):
+        if self.message.local:
+            raise OSError("The Tang is using local flash. Use Keyboard and Mouse.cmd for input.")
         self.disk=disk
         if self.check().mounted:
             # A reconnect must still match file slots from the running session.
@@ -177,14 +181,8 @@ class Desktop:
                               "to recover the buffer before restarting.")
             disk.documents=current
         else:
-            check_media()
-            for name,addr in (("beacon",0),("forge",0x6000),("program",0x8000),
-                              ("sky",0xc000),("wallpaper",0x10000)):
-                words=[int(x,16) for x in (BUILD/(name+".hex")).read_text().split()]
-                if name=="forge":
-                    words.extend([1]*(8192-len(words)))
-                if name in ("sky","wallpaper"):
-                    words=[sum(words[i+j]<<(j*4) for j in range(4)) for i in range(0,57600,4)]
+            from .station import system_words
+            for name,addr,words in system_words():
                 print(f"Mounting {name} and verifying {len(words):,} words...",flush=True)
                 self.load(addr,words)
             for i in range(8):
@@ -275,10 +273,10 @@ def recover(serial=None,folder=ROOT/"Recovered Files"):
     raise OSError("No unused recovery filename")
 
 
-def check_uart(board,uart):
+def check_uart(board,uart,revision=0x4702):
     from .desk import report_hd
     before=board.ask(0x5004)
-    if before[5:]!=[0x4702,0x534c]:
+    if before[5:]!=[revision,0x534c]:
         raise OSError("No Beacon 2 input receiver")
     uart.write(report_hd())
     deadline=time.monotonic()+.5
@@ -294,9 +292,8 @@ def control(serial=None,folder=DEFAULT,*,check=False,load=False,mount=False):
         raise ValueError("Use --check alone or with --serial to inspect the running board.")
     if load and not mount:
         serial=usb_pair(serial)
-    if not check:
-        disk=Volume(folder)
     if load:
+        disk=Volume(folder)
         check_board("-beacon")
         check_media()
     with connect(serial,BUILD/"beacon.fs" if load else None) as board:
@@ -304,8 +301,12 @@ def control(serial=None,folder=DEFAULT,*,check=False,load=False,mount=False):
         if check:
             work.check()
             with Link("B",board.tap.link.serial) as uart:
-                check_uart(board,uart)
+                check_uart(board,uart,0x4703 if work.message.local else 0x4702)
             return
+        if not load:
+            if work.message.local:
+                raise OSError("The Tang is using local flash. Run Keyboard and Mouse.cmd for input.")
+            disk=Volume(folder)
         work.mount(disk)
         if not mount:
             from .desk import window

@@ -8,7 +8,7 @@ from .test_desk import Sink,decode
 from .test_beacon import unpack
 
 
-def check(hd=False):
+def check(hd=False,local=False):
     neutral=desk.report_hd() if hd else desk.report()
     root=tk.Tk()
     root.withdraw()
@@ -32,6 +32,8 @@ def check(hd=False):
         return bindings[widget,"<"+kind+">"](SimpleNamespace(widget=widget,**params))
 
     def start():
+        if local:
+            assert root.title().endswith("Tang flash · Input only")
         pad=next(c for c in root.winfo_children() if isinstance(c,tk.Canvas))
         assert set(sink.sent)=={neutral},sink.sent
         send(root,"FocusOut")
@@ -87,15 +89,18 @@ def check(hd=False):
             patch("tkinter.messagebox.showerror",side_effect=fail):
         root.after(40,start)
         timeout=root.after(5000,lambda:fail("Tk test timeout"))
-        desk.window(sink,SimpleNamespace(error=None,disk=SimpleNamespace(folder=SimpleNamespace(name="Test"))) if hd else None)
+        work=SimpleNamespace(error=None,disk=SimpleNamespace(folder=SimpleNamespace(name="Test"))) if hd and not local else None
+        desk.window(sink,work,local=local)
     if errors:
         if len(errors[0])==3 and isinstance(errors[0][1],BaseException):
             raise errors[0][1].with_traceback(errors[0][2])
         raise AssertionError(errors)
     assert sink.sent[-1]==neutral
-    print("PASS","Beacon 2" if hd else "Beacon 1.1","Tk pointer, click, text, hotkeys, fullscreen, focus loss, queue release and close")
+    print("PASS","Standalone Beacon" if local else "Beacon 2" if hd else "Beacon 1.1",
+          "Tk pointer, click, text, hotkeys, fullscreen, focus loss, queue release and close")
 
 
 if __name__=="__main__":
     check()
     check(True)
+    check(True,local=True)

@@ -210,14 +210,16 @@ def locate(x,y,width,height,hd=False):
     return None
 
 
-def window(uart,work=None):
+def window(uart,work=None,*,local=False):
     import tkinter as tk
     from tkinter import messagebox
-    hd=work is not None
+    hd=local or work is not None
     tx=Inputs(uart,hd)
     root=tk.Tk()
     title="Beacon  /  Keyboard and mouse"
-    if hd:
+    if local:
+        title+="  /  Tang flash · Input only"
+    elif hd:
         title+="  /  "+work.disk.folder.name
     root.title(title)
     # Tk maps Num Lock to Mod1 on Windows. Keep it out of the shortcut
@@ -380,6 +382,26 @@ def window(uart,work=None):
     root.mainloop()
 
 
+def local_input(serial,check=False):
+    """Verify the local disc and UART once. Release JTAG before handling input."""
+    from .beacon import Desktop,check_uart
+    with Link("B",serial) as uart:
+        with connect(serial) as board:
+            state=Desktop(board).check()
+            if not state.mounted:
+                reason={60:"Unexpected flash ID",61:"System disc missing or damaged",
+                        62:"Could not read saved files"}.get(state.job>>10,"Disc not ready")
+                raise OSError(f"{reason}. The USB desktop is available via Beacon Desktop.cmd.")
+            check_uart(board,uart,0x4703)
+        print("Beacon is running from Tang flash. USB input only. Saves stay on the Tang.",flush=True)
+        if not check:
+            try:
+                window(uart,local=True)
+            finally:
+                with suppress(OSError):
+                    uart.write(report_hd())
+
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--serial",help="Tang USB debugger serial without A/B suffix")
@@ -390,6 +412,11 @@ def main():
         serial=usb_pair(args.serial)
         with connect(serial,wait_startup=True) as board:
             version=board.ask(0x5004)[5:]
+        if version==[0x4703,0x534c]:
+            if args.folder:
+                raise OSError("This desktop saves on the Tang. To use a PC folder, drop it onto Beacon Desktop.cmd.")
+            local_input(serial,check=args.check)
+            return
         if version==[0x4702,0x534c]:
             from .beacon import control,DEFAULT
             control(serial,args.folder or DEFAULT,check=args.check)

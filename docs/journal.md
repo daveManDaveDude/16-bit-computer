@@ -773,3 +773,63 @@ without registering a proprietary tool licence.
   **Keyboard and Mouse.cmd** alone. The log showed the five system
   transfers and the normal PC folder. The TV check confirmed a steady
   lighthouse desktop and moving pointer. Left 650B installed.
+
+### 28 December 2026 · Start from a local disc
+
+* The verified 650B backup showed an erased area beyond the configuration
+  sectors. Reserved 384 KiB plus a trailer at 1 MiB for the supervisor,
+  compiler, cartridge, two backgrounds and four example files. Kept the
+  G16 memory layout so the USB and local versions run the same code.
+  Kept a separate hardware target for USB. It reproduced 650B exactly.
+* Routed the configuration SPI pins as GPIO after DONE. Added a 6.75 MHz
+  reader and a Glimmer loader that waits for RAM and disc verification.
+  Icarus accepted an initialised pair of outputs in one declaration that
+  Yosys rejected. Splitting the declarations let both tools build it.
+  The 55D9 layout used 9,583 LUT4s, 6,588 flip-flops and 45 of 46 BSRAMs.
+  The final pixel and system clock estimates were 104.98 and 92.10 MHz.
+  The HDMI route checks passed.
+* Used an independent SPI model to exercise the two copies per document.
+  A premature debugger assertion read the previous scan in the same
+  simulator time step. Sampling after the response settled fixed the
+  test. Refused writes, an interrupted program and damage to a newer
+  copy all left the prior document available. A separate installation
+  test expected a page-zero write despite identical first sectors.
+  Changed the fixture to exercise an actual first-sector replacement.
+* Backed up 650B with two matching reads. Staged 1,537 pages on unused
+  flash without erasing any sector. The complete readback matched. The
+  automatic reload still reported 650B. In SRAM, 55D9 read the disc
+  without a PC mount. All five system areas and the four examples matched
+  independent readback. The initial RGB digest was 8352994C, matching
+  the JavaScript renderer with no host clock.
+* In the running desktop, Forge returned 2026 for Sum.gl. Edited the
+  expression, saved it locally and enabled large text. A new FPGA SRAM
+  configuration cleared RAM and reloaded both changes from flash.
+  Forge returned 2027. Restored the example and text size, reloaded
+  again and got 2026. Both saves completed in under 250 ms. Flight and
+  Sundiver launched and returned with no rejected input. The PC folder
+  remained unchanged. The read-only export opened as a separate PC disc.
+* Ran the board model with no ER1 commands. The independent SPI model
+  observed one identification, the whole system read and 18 file headers.
+  The first complete matching lighthouse was scan 134. All 13 views
+  matched the instruction simulator and the HDMI receiver checked
+  264 scans, 202,928 packets and 211,200 stereo sample frames.
+* The first back-to-back save bench skipped alternate requests. Its
+  helper returned just after the rising clock edge and dropped the
+  next strobe before the controller could see it. Aligned each request
+  to the falling edge and checked for a pending ticket. All eight
+  files survived clearing RAM and restarting, including the empty file,
+  a full 8,159-character file and generation rollover from 65,535 to zero.
+  The PC recovery code independently decoded the simulated chip bytes.
+* Separated document recovery from validation of the boot stream.
+  A backup made after a failed boot update now yields its documents if
+  the dump and disc still verify. Corrupt dumps and failed CRCs stop
+  recovery. Live copies check the save ticket again after the final read.
+  A clean source rebuild matched all four FPGA images and the system disc
+  byte for byte.
+* Proved the controller's SPI command and write address limits by
+  induction. The first proof admitted an impossible zero-bit shift and
+  an unmounted save fault. Included the transfer lengths and the fault
+  state in the invariant. The proof then passed. Injected boot, system
+  and active-copy writes each gave a failing command in the monitor.
+  Rehearsed a 650B to 55D9 installation and rollback with all eight
+  simulated files present. The full 8 MiB matched after each step.
