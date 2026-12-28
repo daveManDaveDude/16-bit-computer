@@ -21,6 +21,8 @@ D2XX USB driver. The USB cable must carry data. Wait for the RAM check
 and disc transfer. Keep the input window focused and press **F11** to
 fill the PC screen before changing the TV input. A click inside the pad
 gives it focus. Switch away or close the pad to stop sending input.
+If neither launcher can see the board, run **Check Tang USB.cmd** and
+follow the [USB troubleshooting guide](input.md#if-windows-cannot-find-the-tang).
 
 1. Click **Sum.gl** on the left and press **F5**. Forge should display
    **02026** in decimal and **07EA** in hexadecimal.

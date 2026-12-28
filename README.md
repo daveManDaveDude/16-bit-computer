@@ -56,14 +56,15 @@ pause or two and a half seconds for Beacon.
 
 | Windows launcher | FPGA image | What you can do |
 | --- | --- | --- |
-| **Beacon Desktop.cmd** | A8A6 | Start the 720p desktop in SRAM with HDMI sound, a PC folder and the on-board compiler. |
+| **Beacon Desktop.cmd** | 650B | Start the 720p desktop in SRAM with HDMI sound, a PC folder and the on-board compiler. |
 | **Load HDMI Sound.cmd** | D863 | Try the game in SRAM at 720p60 with [48 kHz stereo effects](docs/audio.md) through the TV. |
 | **Load FPGA.cmd** | BDD7 | Try Workshop in SRAM, with video-only output, a compiler and replaceable cartridges. |
 | **Flash Startup.cmd** | D863 | [Install the TV image](docs/startup.md) to start automatically at power-up. |
-| **Save Editor Copy.cmd** | A8A6 | Recover a text copy from a powered desktop with the input window closed. |
+| **Save Editor Copy.cmd** | 650B | Recover a text copy from a powered desktop with the input window closed. |
 | **Keyboard and Mouse.cmd** | All three | [Control Beacon](docs/input.md) over the existing USB cable. |
+| **Check Tang USB.cmd** | All three | [Check the USB connection](docs/input.md#if-windows-cannot-find-the-tang) without starting a new session. |
 
-D863 and BDD7 run the same Sundiver and Beacon 1.1 ROM. A8A6 launches it from the desktop. Only the explicit
+D863 and BDD7 run the same Sundiver and Beacon 1.1 ROM. 650B launches it from the desktop. Only the explicit
 flash or restore commands replace the startup image. They take a verified
 local backup first. **Keep USB power connected until verification finishes.**
 You can try any temporary build and cycle power to return to the

@@ -3,13 +3,14 @@ from contextlib import nullcontext
 from dataclasses import replace
 from types import SimpleNamespace
 from pathlib import Path
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from tools import desk, beacon_test
+from tools import desk, beacon, beacon_test, fpga, tang
 from tools.beacon import BLOCK, META, Desktop, Response, recover
-from tools.fpga import ROOT
+from tools.fpga import ROOT, transmitter_reset, verify_data_outputs
 from genesis.glimmer import compile_file
 from tools.board import word_hash
 from tools.volume import Document, MAX_TEXT, Volume
@@ -25,6 +26,173 @@ def unpack(report):
     x=lo|((mix&7)<<8)
     y=(mix>>3)|((tag&31)<<5)
     return common,game,char,None if (x,y)==(2047,1023) else (x,y)
+
+
+class UsbTests(unittest.TestCase):
+    a=(2,0x04036010,b"deskA",b"USB Debugger A")
+    b=(2,0x04036010,b"deskB",b"USB Debugger B")
+    hidden=(1,0,b"",b"")
+
+    def test_missing_busy_and_ambiguous_are_distinct(self):
+        for devices in ([],[(2,0x04036010,b"otherA",b"Unrelated adapter")]):
+            with self.assertRaisesRegex(tang.NotDetected,"different USB port"):
+                tang.select_channel(devices,"A")
+        for entry in (self.hidden,(3,*self.a[1:])):
+            with self.assertRaisesRegex(OSError,"in use"):
+                tang.select_channel([entry,self.b],"A")
+        other=(2,0x04036010,b"otherA",b"USB Debugger A")
+        with self.assertRaisesRegex(OSError,"Connect just one"):
+            tang.select_channel([self.a,other],"A")
+        self.assertEqual(tang.select_channel([self.a,other],"A","other"),b"otherA")
+        # Channel A is already open when the bridge locates B.
+        self.assertEqual(tang.select_channel([self.hidden,self.b],"B","desk"),b"deskB")
+
+    def test_usb_detection_waits_for_the_matching_pair_only(self):
+        other=(2,0x04036010,b"otherB",b"USB Debugger B")
+        with patch.object(tang,"driver") as driver,patch.object(tang,"device_list") as channels, \
+                patch.object(tang.time,"sleep") as delay:
+            channels.side_effect=[[],[self.a,other],[self.b,self.a]]
+            self.assertEqual(tang.usb_pair(),"desk")
+            self.assertEqual(delay.call_count,2)
+            channels.side_effect=None
+            channels.return_value=[self.a,other]
+            with patch.object(tang,"failed_usb_ports",return_value=[]), \
+                    self.assertRaisesRegex(tang.NotDetected,"Debugger B"):
+                tang.usb_pair(timeout=0)
+            driver.return_value.FT_OpenEx.assert_not_called()
+
+    def test_windows_problem_requires_a_matching_port(self):
+        old="Port_#0012.Hub_#0001"
+        failed="Port_#0013.Hub_#0001"
+        windows=SimpleNamespace(name="nt",environ={"SystemRoot":"Windows"})
+        with patch.object(tang,"os",windows),patch.object(subprocess,"run") as run, \
+                patch.object(tang,"driver") as driver,patch.object(tang,"device_list",return_value=[]):
+            run.return_value=SimpleNamespace(returncode=0,stdout=f"FTDI {old}\nERROR {failed}\n")
+            self.assertEqual(tang.failed_usb_ports(),[])
+            run.return_value.stdout+=f"FTDI {failed}\nERROR unknown\n"
+            with self.assertRaisesRegex(tang.NotDetected,"Code 43.*0013"):
+                tang.usb_pair(timeout=0)
+            driver.return_value.FT_OpenEx.assert_not_called()
+            run.return_value.returncode=1
+            self.assertEqual(tang.failed_usb_ports(),[])
+            for failure in (OSError(),subprocess.TimeoutExpired("powershell",6)):
+                run.side_effect=failure
+                with self.assertRaisesRegex(tang.NotDetected,"Debugger A"):
+                    tang.usb_pair(timeout=0)
+
+    def test_no_upload_or_file_creation_if_input_is_busy(self):
+        with patch.object(tang,"driver"),patch.object(tang,"device_list",return_value=[self.a,self.hidden]), \
+                patch.object(beacon,"connect") as connect,patch.object(beacon,"Volume") as disk:
+            with self.assertRaisesRegex(OSError,"Debugger B unavailable"):
+                beacon.control(load=True)
+            connect.assert_not_called()
+            disk.assert_not_called()
+
+    def test_idle_link_and_prompt_disc_confirmation(self):
+        empty=Response(bytes(64),0x0201,0,0,0,0,0,0x0500,0x4243)
+        request=replace(empty,job=0x11,ticket=7)
+        host=object.__new__(Desktop)
+        with patch.object(host,"exchange",return_value=empty) as exchange, \
+                patch.object(host,"document",return_value=Document("A.gl","ok")):
+            host.__init__(None)
+            host.disk=SimpleNamespace(save=lambda i,d:saved.append((i,d)))
+            host.last_settings=0
+            host.settings_delay=0
+            saved=[]
+            exchange.reset_mock()
+            for ms in range(0,3000,10):
+                host.service(ms/1000)
+            self.assertEqual(exchange.call_count,4)
+            self.assertTrue(all(c.args[0]==0xb201 for c in exchange.call_args_list))
+            exchange.return_value=request
+            host.service(3)
+            self.assertEqual(saved,[])
+            host.service(3.05)
+            self.assertEqual(saved,[(0,Document("A.gl","ok"))])
+            exchange.assert_called_with(0xb202,7,0x600d)
+
+
+class ClockTests(unittest.TestCase):
+    def test_synthesis_scratch_paths(self):
+        with patch.object(fpga,"os",SimpleNamespace(name="posix")), \
+                patch.object(fpga.tempfile,"gettempdir",return_value="scratch") as temp:
+            self.assertEqual(fpga.synthesis_directory(Path("build")),"build")
+            for name in ("Beacon Desktop","folder#1","folder\t2"):
+                self.assertEqual(fpga.synthesis_directory(Path(name)),"scratch")
+            temp.return_value="another unsafe path"
+            with self.assertRaisesRegex(OSError,"TEMP"):
+                fpga.synthesis_directory(Path("#abc"))
+
+    def test_fast_clock_only_replaces_known_feeder(self):
+        from scripts.beacon_hdmi import INDIRECT, DIRECT, tree, direct_clock, verify_fast
+        def route(spec):
+            return ";".join(f"{wire};{pip};5" for wire,pip in tree(spec).items())
+        attrs={"ROUTING":route(INDIRECT)}
+        pixel={"ROUTING":"unchanged"}
+        module={"netnames":{"fast":{"attributes":attrs},"clk":{"attributes":pixel}}}
+        with self.assertRaisesRegex(RuntimeError,"direct HDMI"):
+            verify_fast(module)
+        direct_clock(module)
+        verify_fast(module)
+        self.assertEqual(pixel,{"ROUTING":"unchanged"})
+        self.assertEqual(attrs["ROUTING"],route(DIRECT))
+        direct_clock(module)
+        self.assertEqual(attrs["ROUTING"],route(DIRECT))
+        # Do not accept another PLL, a missing output or a duplicate driver.
+        for bad in (route(INDIRECT).replace("BRPLL0CLK0","BLPLL0CLK0"),
+                    route(DIRECT).replace("X29Y54/FCLKA","X30Y54/FCLKA"),
+                    route(INDIRECT).rsplit(";",3)[0],
+                    route(INDIRECT)+";X53Y45/F4;;5",route(INDIRECT)+";"):
+            attrs["ROUTING"]=bad
+            with self.assertRaises(RuntimeError):
+                direct_clock(module)
+            self.assertEqual(attrs["ROUTING"],bad)
+            with self.assertRaises(RuntimeError):
+                verify_fast(module)
+
+    def test_clock_tree_checks_the_device_database(self):
+        from scripts.beacon_hdmi import check_device, PLL_OUT, INDIRECT, DIRECT, tree
+        switches={pip:wire for source in (INDIRECT,DIRECT)
+                  for wire,pip in tree(source).items() if pip}
+        chip=SimpleNamespace(getBelPinWire=lambda bel,pin:PLL_OUT,
+                             getPipSrcWire=lambda pip:PLL_OUT,
+                             getPipDstWire=switches.get)
+        check_device(chip)
+        switches.pop("X28Y54/HCLK_IN2/BRPLL0CLK0")
+        with self.assertRaisesRegex(RuntimeError,"clock connection"):
+            check_device(chip)
+
+    def test_missing_data_segment(self):
+        from scripts.beacon_hdmi import connections
+        nets={}
+        cells={f"hdmi.lane[{i}].ser":{"connections":{}} for i in range(3)}
+        for lane,bit,site,path in connections():
+            pin=[10*lane+bit]
+            cells[f"hdmi.lane[{lane}].ser"]["connections"][f"D{bit}"]=pin
+            route=site.replace("/DFF","/Q")+";;6"+"".join(f";wire;{pip};6" for pip in path)
+            nets[f"hdmi.lane[{lane}].bits[{bit}]"]={"bits":pin,"attributes":{"ROUTING":route}}
+        module={"cells":cells,"netnames":nets}
+        verify_data_outputs(module)
+        attrs=nets["hdmi.lane[2].bits[7]"]["attributes"]
+        attrs["ROUTING"]=attrs["ROUTING"].rsplit(";",3)[0]
+        with self.assertRaisesRegex(RuntimeError,"lane 2 data bit 7"):
+            verify_data_outputs(module)
+
+    def test_four_lanes_and_shared_reset(self):
+        nets={"clk":{"bits":[2]},"fast":{"bits":[3]}}
+        cells={str(i):{"type":"OSER10","connections":{"RESET":[1],"PCLK":[2],"FCLK":[3]}}
+               for i in range(4)}
+        cells["reg"]={"type":"DFFNS","connections":{"Q":[1]}}
+        module={"cells":cells,"netnames":nets}
+        self.assertIs(transmitter_reset(module),cells["reg"])
+        for port in ("RESET","PCLK","FCLK"):
+            with patch.dict(cells["3"]["connections"],{port:[99]}),self.assertRaises(RuntimeError):
+                transmitter_reset(module)
+        with patch.dict(cells,{"extra":cells["reg"]}),self.assertRaises(RuntimeError):
+            transmitter_reset(module)
+        del cells["0"]
+        with self.assertRaises(RuntimeError):
+            transmitter_reset(module)
 
 
 class DriveTests(unittest.TestCase):
@@ -131,7 +299,6 @@ class BenchTests(unittest.TestCase):
                 beacon_test.exercise(restore="default")
             control.assert_not_called()
             connect.assert_not_called()
-        from tools import beacon
         with patch.object(beacon,"connect") as connect:
             for opts in (dict(mount=True),dict(load=True)):
                 with self.assertRaises(ValueError):

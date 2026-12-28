@@ -1,0 +1,177 @@
+"""Tang Nano 20K HDMI routing. Keep B550's output stages and use direct HCLK.
+
+The tools import the connection lists when placing the output registers
+and checking the completed route. nextpnr executes the same file just
+before routing to reserve the paths from those registers to IOLOGIC
+and to check available clock connections in the device database.
+"""
+# These programmable interconnect points duplicate the reset fork of
+# the TV-tested B550 at all eight bottom-edge IOLOGIC reset pins.
+# CLKDIV, PLL, negative-edge launch register and OSERs have fixed sites.
+RESET_PATHS = """
+X33Y37/S800/Q0
+X33Y45/S810/S808
+X33Y53/S130/S818
+X33Y54/S270/S131
+X33Y54/LSR0/N271
+X33Y54/LSR1/N271
+X33Y53/E810/S818
+X37Y53/S210/E814
+X37Y54/E210/S211
+X39Y54/LSR0/E212
+X39Y54/LSR1/E212
+X33Y53/W810/S818
+X29Y53/S210/W814
+X29Y54/X08/S211
+X29Y54/LSR0/X08
+X29Y54/LSR1/X08
+X25Y53/W210/W818
+X23Y53/S210/W212
+X23Y54/X06/N212
+X23Y54/LSR0/X06
+X23Y54/LSR1/X06
+""".split()
+
+# Each row gives the source register followed by ordered programmable
+# interconnect points up to one serializer input. Other users of that
+# signal, such as the HDMI packet monitor, remain free to route.
+DATA_PATHS = (
+    # Lane 0, D0 to D9
+    "X30Y35/DFF1 X30Y35/SN20/Q1 X30Y36/S820/S121 X30Y44/S820/S828 X30Y52/S240/S828 X30Y54/W240/S242 X29Y54/X03/W241 X29Y54/A0/X03",
+    "X29Y34/DFF0 X29Y34/S800/Q0 X29Y42/S800/S808 X29Y50/S810/S808 X29Y54/E210/S814 X29Y54/A1/E210",
+    "X29Y34/DFF1 X29Y34/S810/Q1 X29Y42/S820/S818 X29Y50/S240/S828 X29Y52/S250/S242 X29Y54/A2/S252",
+    "X30Y34/DFF2 X30Y34/SN10/Q2 X30Y35/S810/S111 X30Y43/S820/S818 X30Y51/S820/S828 X30Y54/W270/N824 X29Y54/A3/W271",
+    "X30Y35/DFF2 X30Y35/EW10/Q2 X29Y35/S210/W111 X29Y37/S810/S212 X29Y45/S810/S818 X29Y53/S220/S818 X29Y54/X01/S221 X29Y54/C1/X01",
+    "X29Y35/DFF2 X29Y35/S810/Q2 X29Y43/S820/S818 X29Y51/S100/S828 X29Y52/S240/S101 X29Y54/C0/S242",
+    "X29Y33/DFF0 X29Y33/SN20/Q0 X29Y34/S820/S121 X29Y42/S830/S828 X29Y50/S250/S838 X29Y52/S200/S252 X29Y54/D1/S202",
+    "X29Y34/DFF3 X29Y34/E100/Q3 X29Y34/S220/E100 X29Y36/S810/S222 X29Y44/S820/S818 X29Y52/S270/S828 X29Y54/X06/S272 X29Y54/D0/X06",
+    "X29Y35/DFF1 X29Y35/SN10/Q1 X29Y36/S250/S111 X29Y38/S830/S252 X29Y46/S830/S838 X29Y54/S260/S838 X29Y54/C3/N261",
+    "X32Y35/DFF0 X32Y35/N100/Q0 X32Y35/W820/N100 X28Y35/S820/W824 X28Y43/S830/S828 X28Y51/S830/S838 X28Y54/E260/N834 X29Y54/C2/E261",
+    # Lane 1, D0 to D9
+    "X38Y33/DFF3 X38Y33/W230/Q3 X36Y33/W260/W232 X34Y33/S260/W262 X34Y35/S830/S262 X34Y43/S800/S838 X34Y51/S810/S808 X34Y54/W220/N814 X33Y54/X01/W221 X33Y54/A0/X01",
+    "X42Y32/DFF1 X42Y32/W810/Q1 X34Y32/S810/W818 X34Y40/S810/S818 X34Y48/S820/S818 X34Y53/S270/N828 X34Y54/W270/S271 X33Y54/A1/W271",
+    "X35Y35/DFF1 X35Y35/SN20/Q1 X35Y36/S820/S121 X35Y44/S830/S828 X35Y52/W260/S838 X33Y52/S260/W262 X33Y54/X07/S262 X33Y54/A2/X07",
+    "X37Y35/DFF2 X37Y35/SN20/Q2 X37Y36/W820/S121 X33Y36/S820/W824 X33Y44/S830/S828 X33Y52/S250/S838 X33Y54/A3/S252",
+    "X39Y35/DFF2 X39Y35/N100/Q2 X39Y35/W820/N100 X35Y35/S820/W824 X35Y43/S820/S828 X35Y51/S240/S828 X35Y53/W240/S242 X33Y53/S240/W242 X33Y54/C1/S241",
+    "X43Y34/DFF2 X43Y34/W810/Q2 X35Y34/S810/W818 X35Y42/S810/S818 X35Y50/W220/S818 X33Y50/S220/W222 X33Y52/S230/S222 X33Y54/X04/S232 X33Y54/C0/X04",
+    "X42Y32/DFF2 X42Y32/N130/Q2 X42Y31/W830/N131 X34Y31/S830/W838 X34Y39/S830/S838 X34Y47/S800/S838 X34Y54/W200/N808 X33Y54/D1/W201",
+    "X41Y31/DFF0 X41Y31/W800/Q0 X33Y31/S800/W808 X33Y39/S800/S808 X33Y47/S800/S808 X33Y54/S200/N808 X33Y54/D0/N201",
+    "X41Y33/DFF3 X41Y33/N100/Q3 X41Y32/W800/N101 X33Y32/S800/W808 X33Y40/S810/S808 X33Y48/S820/S818 X33Y53/S100/N828 X33Y54/C3/S101",
+    "X42Y32/DFF0 X42Y32/W800/Q0 X34Y32/S800/W808 X34Y40/S800/S808 X34Y48/S800/S808 X34Y53/S130/N808 X34Y54/W230/S131 X33Y54/X02/W231 X33Y54/C2/X02",
+    # Lane 2, D0 to D9
+    "X45Y33/DFF0 X45Y33/W100/Q0 X44Y33/W240/W101 X42Y33/W240/W242 X40Y33/S240/W242 X40Y35/S820/S242 X40Y43/S820/S828 X40Y51/S820/S828 X40Y54/W270/N824 X39Y54/A0/W271",
+    "X43Y33/DFF0 X43Y33/W800/Q0 X39Y33/S230/W804 X39Y35/S800/S232 X39Y43/S800/S808 X39Y51/S130/S808 X39Y52/S270/S131 X39Y54/A1/S272",
+    "X44Y35/DFF1 X44Y35/EW20/Q1 X43Y35/W220/W121 X41Y35/W230/W222 X39Y35/S230/W232 X39Y37/S800/S232 X39Y45/S800/S808 X39Y53/S130/S808 X39Y54/A2/S131",
+    "X44Y34/DFF2 X44Y34/W220/Q2 X42Y34/W220/W222 X40Y34/W230/W222 X39Y34/S230/W231 X39Y36/S800/S232 X39Y44/S810/S808 X39Y52/S210/S818 X39Y54/X02/S212 X39Y54/A3/X02",
+    "X45Y33/DFF1 X45Y33/W810/Q1 X37Y33/E210/W818 X39Y33/S210/E212 X39Y35/S210/S212 X39Y37/S810/S212 X39Y45/S820/S818 X39Y53/S100/S828 X39Y54/C1/S101",
+    "X44Y32/DFF2 X44Y32/EW10/Q2 X43Y32/W810/W111 X39Y32/S810/W814 X39Y40/S820/S818 X39Y48/S820/S828 X39Y53/S240/N828 X39Y54/C0/S241",
+    "X46Y32/DFF0 X46Y32/S100/Q0 X46Y33/W800/S101 X38Y33/S800/W808 X38Y41/S810/S808 X38Y49/S810/S818 X38Y53/E220/S814 X39Y53/S220/E221 X39Y54/D1/S221",
+    "X43Y33/DFF1 X43Y33/W100/Q1 X42Y33/S240/W101 X42Y35/S820/S242 X42Y43/S830/S828 X42Y51/S800/S838 X42Y54/W200/N804 X40Y54/W200/W202 X39Y54/D0/W201",
+    "X45Y35/DFF1 X45Y35/S810/Q1 X45Y43/W810/S818 X37Y43/S810/W818 X37Y51/S820/S818 X37Y54/E240/N824 X39Y54/C3/E242",
+    "X44Y33/DFF0 X44Y33/W200/Q0 X42Y33/W200/W202 X41Y33/S200/W201 X41Y35/S800/S202 X41Y43/S810/S808 X41Y51/S820/S818 X41Y54/W240/N824 X39Y54/C2/W242",
+)
+
+
+def connections():
+    for i, row in enumerate(DATA_PATHS):
+        site, *path = row.split()
+        yield i // 10, i % 10, site, path
+
+
+def bind(ctx, net, origin, path, strength):
+    if net.driver.cell.bel != origin:
+        raise RuntimeError("Wrong register for " + str(net.name))
+    ctx.bindWire(origin.replace("/DFF", "/Q"), net, strength)
+    for pip in path:
+        ctx.bindPip(pip, net, strength)
+
+
+# nextpnr routes the divider and serializers through the regular clock
+# network even though two direct inputs from this PLL are available.
+# Preserve the clock branches already assigned to the four OSER10s.
+# Each record is the destination wire followed by its selected switch.
+INDIRECT = """
+X27Y27/SPINE16 X27Y27/SPINE16/BRPLL0CLK0
+X23Y28/GT00 X23Y46/GT00/SPINE16
+X22Y54/GB00 X23Y54/GBO0/GT00
+X26Y54/CLK2 X26Y54/CLK2/GB00
+X27Y54/CLK2 X27Y54/CLK2/GB00
+X27Y54/HCLK_IN0 X27Y54/HCLK_IN0/BBDHCLK0
+X28Y54/HCLK_IN2 X28Y54/HCLK_IN2/BBDHCLK1
+"""
+DIRECT = """
+X27Y54/HCLK_IN0 X27Y54/HCLK_IN0/BRPLL0CLK0
+X28Y54/HCLK_IN2 X28Y54/HCLK_IN2/BRPLL0CLK0
+"""
+BRANCHES = """
+X27Y54/HCLK0_SECT0_IN X27Y54/HCLK0_SECT0_IN/HCLK_IN0
+X27Y54/HCLK0_SECT0_MUX2 X27Y54/HCLK0_SECT0_MUX2/HCLK0_SECT0_IN
+X1Y54/HCLK_OUT0 X27Y54/HCLK_OUT0/HCLK0_SECT0_MUX2
+X23Y54/FCLKA X23Y54/FCLKA/HCLK_OUT0
+X27Y54/HCLK0_SECT1_IN X27Y54/HCLK0_SECT1_IN/HCLK_IN0
+X27Y54/HCLK0_SECT1_MUX2 X27Y54/HCLK0_SECT1_MUX2/HCLK0_SECT1_IN
+X27Y54/HCLK_OUT1 X27Y54/HCLK_OUT1/HCLK0_SECT1_MUX2
+X29Y54/FCLKA X29Y54/FCLKA/HCLK_OUT1
+X33Y54/FCLKA X33Y54/FCLKA/HCLK_OUT1
+X39Y54/FCLKA X39Y54/FCLKA/HCLK_OUT1
+X28Y54/HCLK1_SECT0_IN X28Y54/HCLK1_SECT0_IN/HCLK_IN2
+X28Y54/HCLK1_SECT0_MUX2 X28Y54/HCLK1_SECT0_MUX2/HCLK1_SECT0_IN
+X28Y54/CLKDIV_HCLK1_SECT0_HCLKIN X28Y54/CLKDIV_HCLK1_SECT0_HCLKIN/HCLK1_SECT0_MUX2
+"""
+PLL_OUT = "X53Y45/F4"
+
+
+def tree(source):
+    return {PLL_OUT: "", **dict(line.split() for line in (source+BRANCHES).splitlines() if line)}
+
+
+def check_device(ctx):
+    """Validate both topologies against the actual nextpnr device."""
+    if ctx.getBelPinWire("X55Y45/PLL", "CLKOUT") != PLL_OUT:
+        raise RuntimeError("Unexpected HDMI PLL pin")
+    for source in (INDIRECT, DIRECT):
+        visited = {PLL_OUT}
+        for wire, pip in tree(source).items():
+            if not pip:
+                continue
+            if ctx.getPipDstWire(pip) != wire or ctx.getPipSrcWire(pip) not in visited:
+                raise RuntimeError("Invalid HDMI clock connection " + pip)
+            visited.add(wire)
+
+
+def routes(data):
+    fields = data.split(";")
+    if len(fields) % 3 or len(set(fields[::3])) * 3 != len(fields):
+        raise RuntimeError("Malformed HDMI fast clock route")
+    return dict(zip(fields[::3], fields[1::3]))
+
+
+def direct_clock(module):
+    """Select the same two HCLK inputs in the netlist consumed by gowin_pack.
+
+    nextpnr stores ROUTING before its post-route callback. A binding made
+    only in that callback does not reach the exported JSON in this build.
+    """
+    net = module["netnames"]["fast"]["attributes"]
+    original = routes(net["ROUTING"])
+    if original == tree(DIRECT):
+        return
+    if original != tree(INDIRECT):
+        raise RuntimeError("Unexpected HDMI fast clock route")
+    # Keep the existing allocation and strengths of every downstream wire.
+    fields = net["ROUTING"].split(";")
+    target = tree(DIRECT)
+    net["ROUTING"] = ";".join(f"{w};{target[w]};{s}"
+                               for w, s in zip(fields[::3], fields[2::3]) if w in target)
+
+
+def verify_fast(module):
+    if routes(module["netnames"]["fast"]["attributes"]["ROUTING"]) != tree(DIRECT):
+        raise RuntimeError("Expected direct HDMI serializer and divider clocks")
+
+
+if "ctx" in globals():
+    check_device(ctx)
+    bind(ctx, ctx.nets["hdmi.hold_tx[3]"], "X33Y37/DFF0", RESET_PATHS, STRENGTH_USER)
+    for lane, bit, origin, path in connections():
+        bind(ctx, ctx.nets[f"hdmi.lane[{lane}].bits[{bit}]"], origin, path, STRENGTH_USER)

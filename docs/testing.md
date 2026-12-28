@@ -22,9 +22,10 @@ the simulator ROM with the hardware initialization words. It recompiles
 the game, checks the artwork, demo and local document links, then reads
 back every compressed member. The ZIP includes the source tree and three FPGA
 images with their build manifests. D863 passed an HDMI 2 cold start with
-picture and effects. BDD7 has build and simulation coverage. A8A6 has
-[physical desktop checks](#physical-desktop-check) and a separate full-board
-digital receiver. Use `python -m tools.gallery` to render captured
+picture and effects. BDD7 has build and simulation coverage. 650B stayed
+steady on HDMI 2 with PC input and the file service running. See the
+[physical desktop checks](#physical-desktop-check) and the separate
+full-board digital receiver below. Use `python -m tools.gallery` to render captured
 frames from the recordings and `python -m tools.serve` for local development
 on 127.0.0.1 port 7616. The game needs no server when bundled.
 
@@ -108,6 +109,31 @@ Windows tools and the Ubuntu WSL build environment, use
 `python -m tools.beacon_link --wsl Ubuntu-24.04`. This test never opens
 the physical USB channels.
 
+### Checking the HDMI routes
+
+The prebuilt FPGA images work without synthesis tools. For a source
+rebuild, Yosys needs a scratch directory without spaces or `#`. On
+Windows the builder tries a short alias for the same directory and
+checks that both paths identify it. If no usable alias or temporary
+directory exists, set `TEMP` to a writable folder with a simple name.
+
+Timing and the pixel digest can pass on a layout that a TV cannot display.
+The [placement script](../scripts/beacon-clocks.py) fixes the input buffer
+and PLL. The [HDMI routing script](../scripts/beacon_hdmi.py) reserves
+the shared serializer reset path and the parallel inputs of all three
+data lanes. The sites and connections were taken from the earlier B550
+desktop. Each output lookup table and its register are placed together.
+The script checks the two direct paths from the right PLL into the
+bottom high-speed clock network against nextpnr's device database.
+The initial placement and routing are saved in `build/beacon-layout.json`.
+The builder replaces just the fast clock feed in that layout, preserving
+the pixel clock assignment and the data paths. An unrecognised input
+route stops the build. The final file is `build/beacon-routed.json`.
+The [builder](../tools/fpga.py) checks the routed netlist before packing.
+Changing a signal in the encoder can change the packing, so the check
+also follows the four serializer clock inputs and their shared reset
+back to the driver. A real TV check still matters after changing layouts.
+
 ### Physical desktop check
 
 **Save work first.** Close both PC input windows. With the Tang connected,
@@ -120,8 +146,9 @@ before the first upload. Only after loading a test image does it
 schedule the final reload. A preflight failure leaves the live session
 alone.
 
-The test compares the native supervisor binary word for word, checks
-three picture signatures with the clock fixed at 17:28, exercises Find,
+The test compares the native supervisor binary word for word, checks all
+six silent HDMI blanking signatures and three RGB signatures with the
+clock fixed at 17:28, exercises Find,
 Go to Line, hex navigation, edit, save, reopen, reconnect, diagnostics,
 heap boundaries, a program with no SHOW, the control panel, cartridge
 and sound event registers. Confirm the final picture and audible chime

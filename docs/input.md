@@ -15,6 +15,38 @@ For another project, drop a folder onto the desktop launcher. Drop the
 same folder onto the input launcher when reconnecting. See the
 [desktop guide](desktop.md) for editing, building and saving.
 
+## If Windows cannot find the Tang
+
+Run **Check Tang USB.cmd**. It lists availability through the FTDI driver
+without opening the channels, resetting the FPGA or writing to flash.
+If the controls already have the board open, a busy result is expected.
+
+* **Both available.** If the lighthouse is on the TV, open **Keyboard
+  and Mouse.cmd** to resume. If you have just powered up into Sundiver,
+  open **Beacon Desktop.cmd** for a fresh desktop.
+* **In use.** Look for the existing Beacon window first. To load another
+  image, save your work and close the input window, FPGA Controller and
+  any serial terminal or programmer using the Tang.
+* **Not detected.** Check Device Manager under Universal Serial Bus
+  controllers. The USB check can flag a current Code 43 on a port
+  previously used by an FTDI adapter. This is a clue because Windows
+  may be unable to identify the device. If Windows shows **Unknown USB
+  Device (Device Descriptor Request Failed)** or **Code 43** for the Tang,
+  unplug USB at the PC,
+  wait ten seconds and try another port directly on the PC. Try a known
+  USB data cable if it still fails. Run the check again.
+  [Microsoft USB troubleshooting](https://support.microsoft.com/en-us/windows/hardware/input-devices/mouse-and-keyboard-problems-in-windows)
+* **Several boards.** Connect one Tang or use the command line with
+  `--serial` and the debugger serial number without its A or B suffix.
+
+**Unplugging USB power loses unsaved work in RAM.** If you can still
+connect, save first. The USB check itself leaves the running session
+alone. The desktop launcher waits up to three seconds for both channels
+on the same board before attempting a fresh interactive load. Only if a
+channel is missing does it also check the port using the read-only
+[Windows device list](https://learn.microsoft.com/en-us/powershell/module/pnpdevice/get-pnpdevice).
+This can take up to six more seconds.
+
 ## Sundiver, Beacon 1.1 and Workshop
 
 1. Start the Tang with **D863** or **BDD7**. If you installed the [TV
@@ -150,7 +182,10 @@ reads a stable input snapshot between page swaps.
 
 The [PC disc service](../tools/beacon.py) has its own worker so that
 verifying a file on channel A cannot hold a mouse release on channel B.
-A heartbeat supplies local hours and minutes. After three seconds
+An idle bridge queries the disc every 750 ms and supplies local hours
+and minutes. A pending save or preference change gets a second check
+after 40 ms. Keyboard and pointer reports continue independently.
+After three seconds
 without one the clock disappears and Beacon marks its disc offline.
 The [volume](../tools/volume.py) accepts only simple ASCII text files
 inside the chosen directory.

@@ -39,7 +39,7 @@ SOURCES = {
         av.v bars.v cpu.v display.v effects.v phy.v probe.v serial.v system.v tang.cst
         timing.sdc top.v video.v workshop.v""",
     "scripts": """
-        beacon-clocks.py setup-cad.ps1""",
+        beacon-clocks.py beacon_hdmi.py setup-cad.ps1""",
     "software": """
         beacon.gl bios.gl boot.gl fleet.gl flight.gl orbit.gl sundiver.gl""",
     "tests": """
@@ -65,7 +65,8 @@ SOURCES = {
 FILES = [
     ".gitattributes", ".gitignore", "README.md", "Play Sundiver.cmd", "Load FPGA.cmd",
     "Back Up Flash.cmd", "Flash Startup.cmd", "Keyboard and Mouse.cmd", "Restore Startup.cmd",
-    "Beacon Desktop.cmd", "Try Beacon.cmd", "Save Editor Copy.cmd", "build/Beacon.html", "build/beacon.fs",
+    "Beacon Desktop.cmd", "Check Tang USB.cmd", "Try Beacon.cmd", "Save Editor Copy.cmd",
+    "build/Beacon.html", "build/beacon.fs",
     "build/board-beacon.json", "build/beacon-os.json", "build/disc.json", "build/fabric.json",
     "build/beacon.hex", "build/loader.hex", "build/face.hex", "build/icons.hex",
     "build/pens-hd.hex", "build/coast.hex", "build/wallpaper.hex", "build/pointer.hex",
@@ -146,6 +147,7 @@ def package(output):
         "This restarts the board in temporary SRAM and opens a PC input window.\r\n"
         "Keep the window focused, press F11 and switch to the Tang's input.\r\n"
         "Use Keyboard and Mouse.cmd alone to reconnect to a running desktop.\r\n"
+        "Check Tang USB.cmd tests USB availability without resetting the board.\r\n"
         "F2 enlarges text. Click Sum.gl and press F5. Forge should report 02026.\r\n"
         "F8 or F12 returns from a running program. F1 opens the guide.\r\n"
         "Ctrl+S saves on the PC in Beacon Files. The browser has its own disc.\r\n"

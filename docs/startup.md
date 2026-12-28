@@ -13,7 +13,7 @@ cartridge in RAM last only for the current session.
 
 ## Beacon 2 is a temporary desktop
 
-**Beacon Desktop.cmd** loads A8A6 into SRAM and mounts a folder over USB.
+**Beacon Desktop.cmd** loads 650B into SRAM and mounts a folder over USB.
 Saved files and preferences live on the PC. A power cycle returns to the
 installed image. **Keyboard and Mouse.cmd** reconnects to a running session.
 **Flash Startup.cmd** still installs D863. It does not install Beacon 2.

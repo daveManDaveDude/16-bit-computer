@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import struct
+import subprocess
 import time
 
 CHIP = 0x0000081B
@@ -40,31 +41,128 @@ def checked(status):
         raise OSError(f"FTDI D2XX error {status}. Is another application using the board?")
 
 
-def debugger(dll, channel, serial=None):
-    """Refuse ambiguous selections. A is the JTAG interface, B the UART."""
+def driver():
+    if os.name != "nt":
+        raise OSError("The Tang USB bridge uses Windows and the FTDI D2XX driver.")
+    try:
+        return c.WinDLL(str(Path(os.environ["SystemRoot"]) / "System32" / "ftd2xx.dll"))
+    except OSError as exc:
+        raise OSError("Cannot load ftd2xx.dll. Check the Windows FTDI D2XX driver.") from exc
+
+
+class NotDetected(OSError):
+    """A device may still be appearing after USB power-up."""
+
+
+def device_list(dll):
+    """Refresh D2XX without opening, resetting or reconfiguring any USB device."""
     count = c.c_uint()
     checked(dll.FT_CreateDeviceInfoList(c.byref(count)))
-    candidates = []
+    devices = []
     for index in range(count.value):
         fields = [c.c_uint() for _ in range(4)]
         sn, desc = c.create_string_buffer(64), c.create_string_buffer(128)
         checked(dll.FT_GetDeviceInfoDetail(index, *(c.byref(f) for f in fields),
                                             sn, desc, c.byref(c.c_void_p())))
-        if fields[2].value != 0x04036010 or not sn.value.endswith(channel.encode()):
+        devices.append((fields[0].value, fields[2].value, sn.value, desc.value))
+    return devices
+
+
+def select_channel(devices, channel, serial=None):
+    """Refuse ambiguous selections. A is the JTAG interface, B the UART."""
+    candidates = []
+    busy = False
+    for flags, usb_id, sn, desc in devices:
+        # Windows may hide the ID, name and serial of a channel in use.
+        if flags & 1 and not sn:
+            busy = True
             continue
-        if serial is not None and sn.value[:-1].decode() != serial:
+        if usb_id != 0x04036010 or not sn.endswith(channel.encode()):
             continue
-        if serial is None and b"USB Debugger" not in desc.value:
+        if serial is not None and sn[:-1] != serial.encode("ascii"):
             continue
-        candidates.append(sn.value)
-    if len(candidates) != 1:
-        raise OSError(f"Expected one available Tang USB Debugger {channel}, found {len(candidates)}")
-    return candidates[0]
+        if serial is None and b"USB Debugger" not in desc:
+            continue
+        candidates.append((flags, sn))
+    if len(candidates) > 1:
+        raise OSError(f"Found {len(candidates)} Tang USB Debugger {channel} channels. "
+                      "Connect just one Tang or select it with --serial.")
+    if candidates and not candidates[0][0] & 1:
+        return candidates[0][1]
+    if candidates or busy:
+        raise OSError(f"Tang USB Debugger {channel} unavailable. An FTDI channel is in use.\n"
+                      "If Keyboard and Mouse is already open, use that window. "
+                      "Otherwise close other Tang tools or serial terminals and retry.")
+    target = " for the selected serial number" if serial else ""
+    raise NotDetected(f"Tang USB Debugger {channel} not detected{target}.\n"
+                      "Check Device Manager. If you see Unknown USB Device or Code 43, "
+                      "try a different USB port directly on the PC and a known USB data cable.\n"
+                      "Disconnecting USB power loses unsaved work in RAM.")
+
+
+def debugger(dll, channel, serial=None):
+    return select_channel(device_list(dll), channel, serial)
+
+
+def failed_usb_ports():
+    """Look for a *present* Code 43 on a port previously used by an FT2232.
+
+    Windows retains disconnected device entries. A failed descriptor does
+    not identify the board, so a port match is a clue only. Query these
+    two IDs without opening a handle or returning device serial numbers.
+    """
+    if os.name != "nt":
+        return []
+    ps = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    query = r"""
+$usb = Get-PnpDevice -InstanceId 'USB\VID_0000&PID_0002\*','USB\VID_0403&PID_6010\*' -ErrorAction SilentlyContinue
+foreach ($device in $usb) {
+    $port = (Get-PnpDeviceProperty -InstanceId $device.InstanceId -KeyName 'DEVPKEY_Device_LocationInfo' -ErrorAction SilentlyContinue).Data
+    if ($device.InstanceId -like 'USB\VID_0403*') { "FTDI $port" }
+    elseif ($device.Present -and [int]$device.ConfigManagerErrorCode -eq 43) { "ERROR $port" }
+}
+"""
+    try:
+        result = subprocess.run([str(ps), "-NoProfile", "-NonInteractive", "-Command", query],
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=6,
+                                encoding="ascii", errors="replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if result.returncode:
+        return []
+    known, failed = set(), set()
+    for line in result.stdout.splitlines():
+        if re.fullmatch(r"(FTDI|ERROR) Port_#\d+\.Hub_#\d+", line):
+            kind, port = line.split()
+            (known if kind == "FTDI" else failed).add(port)
+    return sorted(known & failed)
+
+
+def usb_pair(serial=None, timeout=3):
+    """Wait briefly for both interfaces of the same board, before any SRAM load."""
+    dll = driver()
+    until = time.monotonic() + timeout
+    while True:
+        devices = device_list(dll)
+        try:
+            a = select_channel(devices, "A", serial)
+            selected = a[:-1].decode("ascii")
+            select_channel(devices, "B", selected)
+            return selected
+        except NotDetected as exc:
+            if time.monotonic() >= until:
+                ports = failed_usb_ports()
+                if ports:
+                    raise NotDetected("Windows reports Code 43 for an unknown USB device at "
+                                      + ", ".join(ports) + ".\nAn FTDI debugger used this port "
+                                      "before. This could be the Tang.\n" + str(exc)) from exc
+                raise
+            time.sleep(.25)
 
 
 class Link:
     def __init__(self, channel, serial=None):
-        self.dll = c.WinDLL(str(Path(os.environ["SystemRoot"]) / "System32" / "ftd2xx.dll"))
+        self.dll = driver()
         self.handle = c.c_void_p()
         name = debugger(self.dll, channel, serial)
         self.serial = name[:-1].decode("ascii")
@@ -243,9 +341,19 @@ class Tap:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", help="USB debugger serial without the channel suffix")
+    parser.add_argument("--usb", action="store_true", help="check both USB channels without opening the board")
     parser.add_argument("--sram", type=Path, help="load an Apicula-built .fs temporarily")
     parser.add_argument("--bars-test", action="store_true", help="check bars keyboard and raster")
     args = parser.parse_args()
+    if args.usb:
+        if args.sram or args.bars_test:
+            parser.error("Use --usb alone or with --serial.")
+        try:
+            usb_pair(args.serial)
+        except OSError as exc:
+            raise SystemExit(str(exc)) from exc
+        print("Tang USB Debugger A and B are both available. No board changes made.")
+        return
     with Link("A", args.serial) as link:
         if args.sram:
             Tap(link).load(args.sram)

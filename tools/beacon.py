@@ -11,7 +11,7 @@ from .board import connect,word_hash
 from .fpga import BUILD,ROOT
 from .desktop import check_media
 from .pack import check_board
-from .tang import Link
+from .tang import Link, usb_pair
 from .volume import Document,Volume,SLOT,MAX_TEXT,linked
 
 BLOCK=struct.Struct("<32H")
@@ -203,7 +203,9 @@ class Desktop:
     def service(self,now):
         # Called by the input window even when it no longer has focus.
         if now<self.next_query:return
-        self.next_query=now+.070
+        # A full ER1 scan shifts 768 bits. Keep four chances to renew the
+        # three-second disc lease while idle. UART B forwards input separately.
+        self.next_query=now+.750
         clock=time.localtime()
         value=clock.tm_hour*256+clock.tm_min
         if self.sent_clock!=value or now>=self.heartbeat:
@@ -214,7 +216,12 @@ class Desktop:
             r=self.exchange()
         prev=self.previous
         self.previous=r
-        if not r.ready or not r.mounted or r.busy or prev!=r:return
+        if not r.ready or not r.mounted or r.busy:return
+        if prev!=r:
+            # Confirm a pending file operation promptly with a second scan.
+            if r.status==1 or r.options!=self.last_settings:
+                self.next_query=now+.040
+            return
         self.message=r
         if r.status==1:
             ok=False
@@ -285,6 +292,8 @@ def check_uart(board,uart):
 def control(serial=None,folder=DEFAULT,*,check=False,load=False,mount=False):
     if check and (load or mount):
         raise ValueError("Use --check alone or with --serial to inspect the running board.")
+    if load and not mount:
+        serial=usb_pair(serial)
     if not check:
         disk=Volume(folder)
     if load:

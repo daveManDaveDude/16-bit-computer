@@ -400,7 +400,7 @@ def main():
             if not args.check:
                 window(uart)
     except (OSError,ValueError) as exc:
-        raise SystemExit(f"{exc}\nClose FPGA Controller and serial tools first. Use the current SRAM or flash build.") from exc
+        raise SystemExit(str(exc)) from exc
 
 
 if __name__=="__main__":

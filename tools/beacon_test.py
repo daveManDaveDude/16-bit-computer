@@ -13,7 +13,7 @@ from .board import connect
 from .desk import report_hd
 from .desktop import check_media
 from .fpga import BUILD,ROOT
-from .hdmi import GAME_MODE, snapshot
+from .hdmi import GAME_MODE, check as check_hdmi, snapshot
 from .pack import check_board
 from .tang import Link
 from .volume import Volume
@@ -114,6 +114,10 @@ class Bench:
 
     def desktop(self):
         self.check(front=2,length=len(self.disk.documents[0].body),changed=0)
+        # Check all six rolling schedules on a quiet desktop. This probe
+        # stops before the high-speed serializers and the HDMI cable.
+        check_hdmi(self.board,seconds=.70,silent=True)
+        self.wait(.1)
         normal=self.picture()
         self.key(25)
         large=self.picture()
@@ -125,7 +129,7 @@ class Bench:
         reference=json.loads((BUILD/"beacon-signatures.json").read_text(encoding="ascii"))
         if observed!=reference:
             raise AssertionError(f"HDMI signatures {observed} differ from ISA {reference}")
-        print("PASS TV scanout matches the three ISA signatures",observed,flush=True)
+        print("PASS desktop RGB matches the three ISA signatures",observed,flush=True)
         self.key(16)
         self.key(24)
         self.wait(.25)
@@ -215,15 +219,13 @@ class Bench:
         print("PASS private heap, stop without SHOW, launch Flight, return",flush=True)
         self.click(598,678)
         self.click(725,225)
-        self.wait(.42)
+        self.until(lambda:Volume(self.disk.folder).settings==1,3)
         self.check(settings=1,front=4)
-        if Volume(self.disk.folder).settings!=1:
-            raise AssertionError("Control panel did not persist")
         self.click(817,369)
         if self.board.ports()["effect"]!=7:
             raise AssertionError("Missing test sound")
         self.click(590,455)
-        self.wait(.34)
+        self.until(lambda:Volume(self.disk.folder).settings==0,3)
         self.check(settings=0)
         self.key(27)
         self.click(460,672)

@@ -680,3 +680,73 @@ without registering a proprietary tool licence.
   matched the tested binaries. Extracted the portable archive into a
   path with spaces, supplied the external CAD tool location, verified
   the 247 checksums and reproduced the ZIP byte for byte.
+
+### 28 December 2026 · Separating USB detection from HDMI reception
+
+* The launcher reported zero debuggers after a power cycle. Windows
+  showed Code 43 and a failed device descriptor request on the same
+  physical port as the previously working Tang. Moving to a different
+  port restored both D2XX interfaces and the D863 image answered over
+  JTAG. No driver replacement or flash operation was needed.
+* With the input window running, D2XX instead returned two entries with
+  their open flags set and their names blank. Added a read-only USB check,
+  distinct messages for these cases, and a bounded wait for A and B
+  on the same debugger before an interactive load. The Windows device
+  list retained both the old debugger port and the failed descriptor
+  after reconnection. Filtering for present errors avoided a false
+  Code 43 warning on the working setup. Checked the failure branch with
+  simulated port records and the reconnect case on the real machine.
+* The reconnected Tang ran A8A6 with a matching image digest and no reported
+  faults. HDMI 2 was black. Restoring B550 produced a picture. A longer
+  test with the input pad showed occasional whole-screen dropouts even
+  on B550. Its clock and serializer routing provided a useful reference,
+  but the available digital probes cannot observe the TV receiver.
+* An ordinary PLL location attribute left the PLL on the left in 8ACA.
+  Explicit binding put it on the right. The 5398 image matched B550's
+  fast clock routing and reset source placement. The TV still cut out.
+  Binding all 21 reset connections in 2D1A also fell short. Constraining
+  the data registers alone allowed the placer to move them. Constraining
+  their lookup tables alone left 30 unbound registers.
+* Placed both halves of each pair and reserved the 212 data connections
+  to the three output lanes. AA18 matched the reference output routes
+  and rebuilt byte for byte. The final pixel and system estimates were
+  100.29 and 84.42 MHz. Reduced idle ER1 traffic separately, retaining
+  full UART input and the two-read check before acknowledging a save.
+  On the Tang, the three picture digests, saved file, compiler, memory,
+  game and sound-event checks passed with 278 accepted UART reports
+  and no rejects. HDMI 2 was worse. The transmitter reported lock
+  and no errors after ten minutes, so neither lock nor matching pixel
+  digests were sufficient to accept the build.
+* Traced the fast clock from the PLL to the bottom bank in the device
+  database. Both B550 and AA18 reached the serializers and divider via
+  a global spine and two separate general clock taps. A controlled
+  experiment left the entire routed AA18 circuit in place except for
+  the fast clock feed. Replaced seven connections with the two direct
+  PLL inputs of the high-speed network. A graph walk confirmed all four
+  serializers and the divider still reach the same PLL output.
+* The first post-route script changed nextpnr's live connections but
+  the exported JSON still held the old routing. A pre-route reservation
+  gave 522C and moved the pixel clock from spine 18 to 16, changing
+  1,148 signal routes compared with the isolated experiment. Added a
+  device check before routing and a narrowly checked transformation
+  on the exported fast clock net. The builder now reads back the file
+  that the packer actually consumes. The resulting 650B matched the
+  test bitstream byte for byte. In SRAM it produced the expected
+  1667CD35 desktop and six silent HDMI blanking signatures.
+* B550 stayed steady on HDMI 2 with just the UART controls and no
+  background disc transfers. With 650B the picture stayed steady
+  throughout the desktop test with the full PC bridge and disc service
+  running. Kept 650B as the desktop image. The controlled AA18 to 650B
+  comparison points to the clock path. It cannot establish the electrical
+  cause or guarantee behaviour on other receivers. Left 650B in SRAM
+  and D863 in flash.
+* The independent receiver simulated 232 scans including Flight,
+  Sundiver, the return to Beacon, Control and its chime. It checked
+  178,331 packets and 185,600 stereo samples. This is a digital check
+  up to the serializer inputs, separate from the HDMI 2 observation.
+* The portable tests passed under a directory containing spaces, but
+  synthesising from the same directory failed in ABC9. Its intermediate
+  command split the absolute temporary path at a space. Setting a
+  relative path still expanded to the same name on Windows. Use a
+  verified short alias for the build directory when necessary, falling
+  back to the system temporary directory if its name is suitable.
