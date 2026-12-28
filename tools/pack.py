@@ -64,7 +64,7 @@ SOURCES = {
 }
 FILES = [
     ".gitattributes", ".gitignore", "README.md", "Play Sundiver.cmd", "Load FPGA.cmd",
-    "Back Up Flash.cmd", "Flash Startup.cmd", "Keyboard and Mouse.cmd", "Restore Startup.cmd",
+    "Back Up Flash.cmd", "Flash Startup.cmd", "Flash Beacon.cmd", "Keyboard and Mouse.cmd", "Restore Startup.cmd",
     "Beacon Desktop.cmd", "Check Tang USB.cmd", "Try Beacon.cmd", "Save Editor Copy.cmd",
     "build/Beacon.html", "build/beacon.fs",
     "build/board-beacon.json", "build/beacon-os.json", "build/disc.json", "build/fabric.json",
@@ -143,10 +143,11 @@ def package(output):
         "Extract the entire archive. Both browser versions work offline.\r\n\r\n"
         "BEACON 2 DESKTOP\r\n"
         "Open build/Beacon.html or Try Beacon.cmd for the 720p simulator.\r\n"
-        "On the Tang, run Beacon Desktop.cmd with USB and HDMI connected.\r\n"
-        "This restarts the board in temporary SRAM and opens a PC input window.\r\n"
+        "Connect the Tang by USB and HDMI. If you see the Beacon system disc\r\n"
+        "prompt or the lighthouse, run only Keyboard and Mouse.cmd. It supplies\r\n"
+        "the desktop and your files at startup or resumes the current session.\r\n"
+        "If you see Sundiver, try Beacon Desktop.cmd for a new session in SRAM.\r\n"
         "Keep the window focused, press F11 and switch to the Tang's input.\r\n"
-        "Use Keyboard and Mouse.cmd alone to reconnect to a running desktop.\r\n"
         "Check Tang USB.cmd tests USB availability without resetting the board.\r\n"
         "F2 enlarges text. Click Sum.gl and press F5. Forge should report 02026.\r\n"
         "F8 or F12 returns from a running program. F1 opens the guide.\r\n"
@@ -163,7 +164,7 @@ def package(output):
         "Tap either button to launch. Shots fire automatically. Tap both for Nova.\r\n"
         "The title screen is silent. Sound starts when you launch.\r\n"
         "For video only and replaceable cartridges, run Load FPGA.cmd instead.\r\n"
-        "All three loaders use volatile SRAM. Reload after power loss. They require\r\n"
+        "Temporary loads last until power off. The Windows launchers require\r\n"
         "Windows, Python 3.11+ and the stock D2XX driver. Close the input windows\r\n"
         "before programming. The original FPGA Controller.cmd is still available.\r\n\r\n"
         "KEYBOARD AND MOUSE\r\n"
@@ -172,8 +173,10 @@ def package(output):
         "opens Beacon. Click to select, use the wheel to page, or type into Orbit.\r\n"
         "Switching away from the PC window pauses input. See docs/input.md.\r\n\r\n"
         "OPTIONAL PERMANENT STARTUP\r\n"
-        "Read docs/startup.md first. Flash Startup.cmd replaces the existing boot\r\n"
-        f"image with TV {tv:04X} only if you type FLASH {tv:04X}. Keep USB power connected\r\n"
+        "Read docs/startup.md first. Install just once. Choose one image.\r\n"
+        f"Flash Beacon.cmd  (FLASH {desk:04X}) starts Beacon at the PC system disc prompt.\r\n"
+        f"Flash Startup.cmd (FLASH {tv:04X}) starts Sundiver with TV sound.\r\n"
+        "Both replace the current startup image. Keep USB power connected\r\n"
         "until verification finishes. Save the backups folder outside this release.\r\n"
         "Restore Startup.cmd needs startup.bin and its matching startup.json.\r\n\r\n"
         "Read docs/play.md and docs/orbit.md for controls and BASIC.\r\n"

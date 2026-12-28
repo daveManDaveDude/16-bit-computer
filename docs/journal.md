@@ -750,3 +750,26 @@ without registering a proprietary tool licence.
   relative path still expanded to the same name on Windows. Use a
   verified short alias for the build directory when necessary, falling
   back to the system temporary directory if its name is suitable.
+
+### 28 December 2026 · Boot Beacon from flash
+
+* Kept the exact 650B configuration that passed the HDMI 2 trial. Its
+  boot ROM already checks SDRAM and asks for a PC system disc. The
+  launcher can supply the desktop, compiler, game, art and documents
+  without reconfiguring the FPGA. A new hardware build would have
+  reopened the clock routing question without changing that sequence.
+* Added a separate **Flash Beacon.cmd** so the original game installer
+  keeps its meaning. Check the desktop media before allowing an install.
+  The input launcher waits for both USB channels and configuration DONE,
+  then uses the same board for the desktop and input. Reopening it on a
+  mounted system preserves the session.
+* Read the original 8 MiB twice and kept a verified local D863 backup.
+  Updated all 222 sectors of the boot region. Full readback matched
+  650B plus every original byte beyond the 907,418-byte boot stream.
+  The FPGA restarted from flash, reported 650B and passed the RAM test
+  and six silent HDMI signature checks. Replayed the install and a D863
+  restore with that backup in the flash simulator. All bytes matched.
+* A USB power cycle brought up the Beacon prompt on HDMI 2. Started
+  **Keyboard and Mouse.cmd** alone. The log showed the five system
+  transfers and the normal PC folder. The TV check confirmed a steady
+  lighthouse desktop and moving pointer. Left 650B installed.

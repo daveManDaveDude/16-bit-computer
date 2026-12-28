@@ -22,8 +22,9 @@ the simulator ROM with the hardware initialization words. It recompiles
 the game, checks the artwork, demo and local document links, then reads
 back every compressed member. The ZIP includes the source tree and three FPGA
 images with their build manifests. D863 passed an HDMI 2 cold start with
-picture and effects. BDD7 has build and simulation coverage. 650B stayed
-steady on HDMI 2 with PC input and the file service running. See the
+picture and effects. BDD7 has build and simulation coverage. 650B passed
+an HDMI 2 cold start with the system disc prompt, followed by a steady
+desktop and moving pointer after starting **Keyboard and Mouse.cmd**. See the
 [physical desktop checks](#physical-desktop-check) and the separate
 full-board digital receiver below. Use `python -m tools.gallery` to render captured
 frames from the recordings and `python -m tools.serve` for local development
@@ -347,6 +348,15 @@ with the KEYS and INPUT words observed at each swap.
 Run `python -m tools.flash` to check the packaged images offline.
 With a matching backup, `python -m tests.test_flash path/to/startup.bin`
 uses its bytes and the verified TV image in a simulated install and restore.
-It never opens USB. The [startup instructions](startup.md) describe the
-separate opt-in hardware procedure. The hardware trial installed D863
-and read back all 8 MiB. The restore was tested in simulation only.
+Append `--profile beacon` to exercise the desktop image or `--profile
+workshop` for Workshop. This test never opens USB. The
+[startup instructions](startup.md) describe the opt-in hardware procedure.
+
+The physical D863 and 650B installations each passed a full 8 MiB
+readback. For 650B the automatic restart reported DONE and USERCODE
+650B, the RAM test passed, and all six silent HDMI signatures matched.
+After pulling and reconnecting USB power the TV showed the Beacon
+prompt. Running **Keyboard and Mouse.cmd** alone mounted all five system
+images and the PC folder, and the TV showed a steady desktop with a
+working pointer. Restoring the saved D863 backup after installing 650B
+was tested in simulation only. All 8 MiB matched the original.

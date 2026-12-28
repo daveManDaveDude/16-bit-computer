@@ -5,7 +5,7 @@ if "%~1"=="" (
     python -m tools.desk
 ) else (
     if not exist "%~f1\." (
-        echo Drop the same folder you used to start Beacon Desktop.
+        echo Drop a folder for Beacon, or the same folder as before when reconnecting.
         pause
         exit /b 1
     )

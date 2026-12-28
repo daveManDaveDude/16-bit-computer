@@ -1,24 +1,36 @@
-# Keep Sundiver on the Tang
+# Choose what starts on the Tang
+
+The Tang loads one FPGA configuration from flash at power-up. The
+four-digit hexadecimal codes identify the builds in this release. Each
+is a 16-bit checksum that the FPGA reports as USERCODE. The installer
+also checks the full bitstream against its SHA-256 manifest.
+
+## Beacon 2 desktop · 650B
+
+**If you see “Waiting for the PC system disc”, run only Keyboard and
+Mouse.cmd.** The Tang has already loaded 650B and checked its 8 MiB of
+SDRAM. The PC sends the desktop, Forge compiler, Sundiver, artwork and
+files over the same USB cable. The lighthouse appears when the system
+disc is ready. Keep the window focused and press **F11** for full-screen
+controls. Leave it open to save to the **Beacon Files** folder.
+
+If you close the window, run it again to resume the powered session.
+Save before unplugging. Documents and preferences live on the PC.
+**Beacon Desktop.cmd** restarts the session in SRAM. You can use it to
+try Beacon on a board that normally boots into the game.
+See the [desktop guide](desktop.md) for folders and shortcuts.
+
+## Sundiver with HDMI sound · D863
 
 **If the title appears when you turn the board on, you are ready to play.**
 Select the Tang's HDMI input, then tap either button. The title is quiet.
 The launch and shots should come through the TV. A PC is optional for
 button play as long as the board has power.
 
-The Tang loads its FPGA configuration from external flash at power-up.
 The TV image **D863** includes the CPU, Beacon 1.1, Orbit BASIC, Sundiver,
 the artwork and the 720p60 HDMI transmitter. It starts stereo sound on
 its own. Scores, game progress, typed BASIC lines and any Workshop
 cartridge in RAM last only for the current session.
-
-## Beacon 2 is a temporary desktop
-
-**Beacon Desktop.cmd** loads 650B into SRAM and mounts a folder over USB.
-Saved files and preferences live on the PC. A power cycle returns to the
-installed image. **Keyboard and Mouse.cmd** reconnects to a running session.
-**Flash Startup.cmd** still installs D863. It does not install Beacon 2.
-See the [desktop guide](desktop.md) for the distinction between working
-RAM, PC files and startup storage.
 
 ## Choose a launcher
 
@@ -29,23 +41,27 @@ terminals and other programming tools first.
 
 | I want to | Run | Effect on flash |
 | --- | --- | --- |
+| Open or resume the installed desktop | **Keyboard and Mouse.cmd** | Leaves the board configuration alone |
+| Try a fresh desktop | **Beacon Desktop.cmd** | Keeps the current startup image |
 | Try the game and TV speakers | **Load HDMI Sound.cmd** | Keeps the current startup image |
 | Compile or change cartridges | **Load FPGA.cmd** | Keeps the current startup image |
 | Copy the entire boot chip | **Back Up Flash.cmd** | Reads twice and restarts the board |
+| Start at the Beacon system disc prompt | **Flash Beacon.cmd** | Installs the desktop image after confirmation |
 | Make the game start automatically | **Flash Startup.cmd** | Installs the TV image after confirmation |
 | Go back to a saved image | **Restore Startup.cmd** | Replaces the startup stream after confirmation |
 
-The first two commands program temporary SRAM. After an experiment, cycle
-power to get your installed image back. There is no reason to reflash on
-every run.
+After trying a temporary SRAM build, cycle power to get your installed
+image back. There is no reason to reflash on every run.
 
 ## Install once
 
-1. Try **Load HDMI Sound.cmd** first. Check that the screen stays steady
-   and the game makes sound on your display.
-2. Run **Flash Startup.cmd**. Type `FLASH D863` for this release, or
-   press Enter to cancel. No board access occurs before confirmation.
-   Here and in the restore tool, use the code displayed by your copy.
+1. Try **Beacon Desktop.cmd** for the desktop or **Load HDMI Sound.cmd**
+   for the game. Check the display and controls. Save your work and
+   close other Tang windows.
+2. For Beacon, run **Flash Beacon.cmd** and type `FLASH 650B`. For the
+   game, run **Flash Startup.cmd** and type `FLASH D863`. Use the code
+   displayed by your copy. Press Enter to cancel. No board access occurs
+   before confirmation.
 3. **Keep power and USB connected.** The picture disappears and the
    running session ends. Allow several minutes for backup, programming,
    verification and restart. Keep the window open until the result appears.
@@ -53,8 +69,10 @@ every run.
    second installation of an identical image, expect a message that all
    writes were skipped.
 5. After success, remove and restore power without running a loader.
-   Confirm the title and game effects. This cold start is a separate
-   check from the automatic reload performed by the tool.
+   For Beacon, confirm the disc prompt and run **Keyboard and Mouse.cmd**
+   to check the desktop and pointer. For Sundiver, confirm the title and
+   game effects. This cold start tests a separate path from the automatic
+   reload performed by the tool.
 
 Every installation or restore first saves a fresh local `startup.bin` and
 `startup.json` under `backups/tang-<UTC timestamp>/`. Keep both files
@@ -88,6 +106,7 @@ A timeout alone does not justify writing the chip again.
 python -m tools.flash
 python -m tools.flash --check "path\to\startup.bin"
 python -m tools.flash --backup
+python -m tools.flash --install beacon
 python -m tools.flash --install tv
 python -m tools.flash --install workshop
 python -m tools.flash --restore

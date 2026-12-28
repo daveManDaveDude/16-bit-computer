@@ -178,6 +178,34 @@ class FlashTests(unittest.TestCase):
                     flash.main(["--install","tv"])
             flash.main([])
 
+    def test_beacon_requires_media_and_matching_code_before_usb(self):
+        boot=image(0x650b)[:flash.STREAM_SIZE]
+        wire=boot.translate(FLIP)
+        with patch.object(flash,"Link",side_effect=AssertionError("Unexpected USB access")), \
+             patch("tools.pack.board_image",return_value=(wire,0x650b)) as board, \
+             patch("tools.desktop.check_media") as media:
+            self.assertEqual(flash.startup("beacon"),boot)
+            media.assert_called_once_with()
+            board.assert_called_once_with("-beacon")
+            board.return_value=(wire,0xd863)
+            with self.assertRaisesRegex(ValueError,"USERCODE"):
+                flash.main(["--install","beacon"])
+            media.side_effect=ValueError("Incomplete system disc")
+            with self.assertRaisesRegex(ValueError,"Incomplete system disc"):
+                flash.main(["--install","beacon"])
+
+    def test_beacon_confirmation_is_specific_to_the_build(self):
+        boot=image(0x650b)[:flash.STREAM_SIZE]
+        with patch.object(flash,"Link",side_effect=AssertionError("Unexpected USB access")), \
+             patch.object(flash,"startup",return_value=boot),patch.object(flash,"update") as update, \
+             redirect_stdout(StringIO()):
+            for reply in ("","FLASH D863","RESTORE 650B","FLASH 650B"):
+                with patch("builtins.input",return_value=reply):
+                    flash.main(["--install","beacon","--serial","virtual"])
+                if reply!="FLASH 650B":
+                    update.assert_not_called()
+            update.assert_called_once_with("install",boot,serial="virtual",backup_file=None)
+
     def test_unchanged(self):
         self.assertEqual(self.nor.replace(self.old,self.old[:flash.WINDOW]),0xc895)
         self.assertFalse(self.cable.enables)
@@ -282,5 +310,6 @@ class FlashTests(unittest.TestCase):
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("backup",type=Path)
+    parser.add_argument("--profile",choices=flash.PROFILES,default="tv")
     args=parser.parse_args()
-    roundtrip(flash.load_backup(args.backup),flash.startup("tv"))
+    roundtrip(flash.load_backup(args.backup),flash.startup(args.profile))

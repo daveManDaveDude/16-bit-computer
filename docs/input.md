@@ -7,12 +7,17 @@ mouse pointer, menus and application windows on HDMI.
 
 ## Beacon 2 desktop
 
-Start **Beacon Desktop.cmd** for a new session. If you already see the
-lighthouse, open **Keyboard and Mouse.cmd** instead. Leave that window
-focused and press **F11** before switching to the TV input. Press **F2**
-for large editor text. The input window title shows the active PC folder.
-For another project, drop a folder onto the desktop launcher. Drop the
-same folder onto the input launcher when reconnecting. See the
+If [Beacon 2 is installed](startup.md), power up the Tang and run only
+**Keyboard and Mouse.cmd**. At **Waiting for the PC system disc** it
+loads the desktop from the PC. If you already see the lighthouse it
+reconnects to the same session. **Beacon Desktop.cmd** starts a fresh
+session in temporary SRAM, including when the Tang boots into Sundiver.
+
+Leave the input window focused and press **F11** before switching to the
+TV input. Press **F2** for large editor text. The window title shows the
+active PC folder. To use another project at startup, drop a folder onto
+the launcher you use. Drop the same folder onto **Keyboard and Mouse.cmd**
+when reconnecting. See the
 [desktop guide](desktop.md) for editing, building and saving.
 
 ## If Windows cannot find the Tang
@@ -21,8 +26,8 @@ Run **Check Tang USB.cmd**. It lists availability through the FTDI driver
 without opening the channels, resetting the FPGA or writing to flash.
 If the controls already have the board open, a busy result is expected.
 
-* **Both available.** If the lighthouse is on the TV, open **Keyboard
-  and Mouse.cmd** to resume. If you have just powered up into Sundiver,
+* **Both available.** At the Beacon prompt or lighthouse, open **Keyboard
+  and Mouse.cmd**. If you have just powered up into Sundiver,
   open **Beacon Desktop.cmd** for a fresh desktop.
 * **In use.** Look for the existing Beacon window first. To load another
   image, save your work and close the input window, FPGA Controller and
@@ -41,9 +46,10 @@ If the controls already have the board open, a busy result is expected.
 
 **Unplugging USB power loses unsaved work in RAM.** If you can still
 connect, save first. The USB check itself leaves the running session
-alone. The desktop launcher waits up to three seconds for both channels
-on the same board before attempting a fresh interactive load. Only if a
-channel is missing does it also check the port using the read-only
+alone. Both launchers wait up to three seconds for the two channels
+on the same board. **Keyboard and Mouse.cmd** also waits up to ten seconds
+for the FPGA to finish starting from flash before checking the receiver. If a
+channel is missing, the launcher also checks the port using the read-only
 [Windows device list](https://learn.microsoft.com/en-us/powershell/module/pnpdevice/get-pnpdevice).
 This can take up to six more seconds.
 

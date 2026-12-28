@@ -20,6 +20,11 @@ CAPACITY=8*MIB
 STREAM_SIZE=907418
 WINDOW=(STREAM_SIZE+SECTOR-1)//SECTOR*SECTOR
 SYNC=bytes.fromhex("a5c3060000000000081b")
+PROFILES={
+    "tv":("-audio","TV game with automatic HDMI sound"),
+    "workshop":("","Workshop with replaceable cartridges and video-only output"),
+    "beacon":("-beacon","Beacon 2 with HDMI sound and the PC system disc"),
+}
 
 
 class FlashReader:
@@ -220,7 +225,12 @@ def usercode(data):
 
 def startup(profile):
     from .pack import board_image
-    variant={"tv":"-audio","workshop":""}[profile]
+    variant,_=PROFILES[profile]
+    if profile=="beacon":
+        # The boot ROM waits for the desktop, Forge and art over USB.
+        # Check that this copy can supply them before touching the board.
+        from .desktop import check_media
+        check_media()
     wire,code=board_image(variant)
     image=wire.translate(REVERSE)
     if len(image)!=STREAM_SIZE or usercode(image)!=code:
@@ -284,7 +294,7 @@ def update(action,target,*,serial=None,backup_file=None,folder=ROOT/"backups"):
         chip=FlashReader(tap) if action=="backup" else BootFlash(tap)
         writing=verified_flash=False
         temporary=None
-        for name in ("genesis-audio.fs","genesis.fs"):
+        for name in ("genesis-audio.fs","genesis.fs","beacon.fs"):
             file=BUILD/name
             try:
                 previous=read_fs(file)[1] if file.is_file() else None
@@ -340,7 +350,7 @@ def update(action,target,*,serial=None,backup_file=None,folder=ROOT/"backups"):
 def main(argv=None):
     ap=argparse.ArgumentParser(description=__doc__)
     actions=ap.add_mutually_exclusive_group()
-    actions.add_argument("--install",choices=("tv","workshop"),help="install the selected boot image")
+    actions.add_argument("--install",choices=PROFILES,help="install the selected boot image")
     actions.add_argument("--backup",action="store_true",help="read the full flash twice and save a local copy")
     actions.add_argument("--restore",nargs="?",const="",metavar="STARTUP.BIN",help="restore a verified boot backup")
     actions.add_argument("--check",type=Path,metavar="STARTUP.BIN",help="check a backup offline")
@@ -362,15 +372,17 @@ def main(argv=None):
     elif args.install:
         target=startup(args.install)
         action="install"
-        print("TV game with automatic HDMI sound" if args.install=="tv" else
-              "Workshop with replaceable cartridges and video-only output")
+        print(PROFILES[args.install][1])
+        if args.install=="beacon":
+            print("At startup the Tang checks RAM and waits for Keyboard and Mouse.cmd.")
+            print("Keep the extracted folder. The PC supplies the desktop and your files.")
     elif args.backup:
         action="backup"
     else:
-        for profile in ("tv","workshop"):
+        for profile in PROFILES:
             data=startup(profile)
             print(f"{profile:10} {usercode(data):04X}   {len(data):,} bytes")
-        print("Offline preview only. Use --install tv, --install workshop, --backup or --restore.")
+        print("Offline preview only. Use --install beacon, --install tv, --install workshop, --backup or --restore.")
         return
     if target is not None:
         token=("FLASH" if action=="install" else "RESTORE")+f" {usercode(target):04X}"
@@ -385,6 +397,8 @@ def main(argv=None):
         print("Cancelled. Nothing changed.")
         return
     update(action,target,serial=args.serial,backup_file=file)
+    if args.install=="beacon":
+        print("After power-up run Keyboard and Mouse.cmd to open your desktop.")
 
 
 if __name__=="__main__":

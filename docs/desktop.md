@@ -12,6 +12,7 @@ the HDMI sound. The PC supplies files, a clock and input over one USB cable.
 
 | Starting point | What to do |
 | --- | --- |
+| The Tang says **Waiting for the PC system disc** | Run **Keyboard and Mouse.cmd** once. The PC sends the desktop, Forge, Sundiver, artwork and your files. Leave the window open for controls and saving. |
 | The lighthouse and editor are already on HDMI | Run **Keyboard and Mouse.cmd**. This reconnects without resetting the session. |
 | The Tang has just powered up into Sundiver | Close any other Tang tools. Run **Beacon Desktop.cmd** to start a fresh desktop in temporary SRAM. It opens the input window too. |
 | You want to try it without the Tang | Extract the whole [release](https://github.com/daveManDaveDude/16-bit-computer/raw/refs/heads/main/release/Genesis16.zip). Open **build/Beacon.html** or **Try Beacon.cmd**. No server or FPGA driver is needed. |
@@ -41,8 +42,9 @@ follow the [USB troubleshooting guide](input.md#if-windows-cannot-find-the-tang)
 
 Save before powering down or starting another SRAM image. The desktop
 session, running programs, unsaved text and undo history are volatile.
-The launchers above leave the [startup flash](startup.md) alone. Restarting
-the board restores whichever image was installed there, normally D863.
+The launchers above leave the startup flash alone. To make the Beacon
+prompt appear on every power-up, [install 650B once](startup.md) with
+**Flash Beacon.cmd**. Saved documents and preferences stay on the PC.
 
 ## Windows and accessories
 
@@ -104,9 +106,10 @@ browsers that reserve F12.
 
 **On the Tang**, the default disc is the **Beacon Files** folder beside
 the launchers. An empty folder receives example files on first use. To
-use another project, drop its folder onto **Beacon Desktop.cmd**. This starts
-a new session. To reconnect, drop the same folder onto **Keyboard and
-Mouse.cmd**. A folder with the eight [desktop sources](../desktop/) can
+use another project at the startup prompt, drop its folder onto **Keyboard
+and Mouse.cmd**. To reconnect, drop the same folder there again. Dropping
+a folder onto **Beacon Desktop.cmd** always starts a new session. A
+folder with the eight [desktop sources](../desktop/) can
 be used as a disc. Use a working copy, open **main.gl** and press **F6**
 to build the desktop on the G16.
 

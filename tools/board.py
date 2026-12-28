@@ -95,7 +95,7 @@ class Board:
 
 
 @contextmanager
-def connect(serial=None, program=None):
+def connect(serial=None, program=None, *, wait_startup=False):
     with Link("A",serial) as link:
         tap = Tap(link)
         if program:
@@ -103,6 +103,9 @@ def connect(serial=None, program=None):
             time.sleep(.2)
         else:
             tap.probe()
+            if wait_startup:
+                # The USB debugger can enumerate before flash configuration finishes.
+                tap.wait_status(0x208f,0x2000,timeout=10,interval=.1)
         tap.select_user()
         try:
             board = Board(tap)

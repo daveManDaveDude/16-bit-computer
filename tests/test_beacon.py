@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from tools import desk, beacon, beacon_test, fpga, tang
+from tools import board, desk, beacon, beacon_test, fpga, tang
 from tools.beacon import BLOCK, META, Desktop, Response, recover
 from tools.fpga import ROOT, transmitter_reset, verify_data_outputs
 from genesis.glimmer import compile_file
@@ -60,6 +60,40 @@ class UsbTests(unittest.TestCase):
                     self.assertRaisesRegex(tang.NotDetected,"Debugger B"):
                 tang.usb_pair(timeout=0)
             driver.return_value.FT_OpenEx.assert_not_called()
+
+    def test_input_launcher_mounts_beacon_without_reloading_sram(self):
+        for args,folder,check in (([],beacon.DEFAULT,False),(["--folder","Projects"],"Projects",False),
+                                  (["--check"],beacon.DEFAULT,True)):
+            with self.subTest(args=args),patch("sys.argv",["desk",*args]), \
+                    patch.object(desk,"usb_pair",return_value="paired") as pair, \
+                    patch.object(desk,"connect") as connect,patch.object(beacon,"control") as control:
+                probe=connect.return_value.__enter__.return_value
+                probe.ask.return_value=[0]*5+[0x4702,0x534c]
+                desk.main()
+                pair.assert_called_once_with(None)
+                connect.assert_called_once_with("paired",wait_startup=True)
+                control.assert_called_once_with("paired",folder,check=check)
+
+    def test_input_launcher_rejects_busy_usb_before_probing(self):
+        with patch("sys.argv",["desk"]),patch.object(desk,"connect") as connect, \
+                patch.object(desk,"usb_pair",side_effect=OSError("Debugger B in use")):
+            with self.assertRaisesRegex(SystemExit,"Debugger B in use"):
+                desk.main()
+            connect.assert_not_called()
+
+    def test_wait_for_configuration_does_not_program_the_board(self):
+        with patch.object(board,"Link"),patch.object(board,"Tap") as factory:
+            tap=factory.return_value
+            tap.user.return_value=0x4716<<112
+            with board.connect("paired",wait_startup=True):
+                tap.wait_status.assert_called_once_with(0x208f,0x2000,timeout=10,interval=.1)
+                tap.select_user.assert_called_once_with()
+            tap.wait_status.side_effect=OSError("Configuration timeout")
+            with self.assertRaisesRegex(OSError,"Configuration timeout"):
+                with board.connect("paired",wait_startup=True):
+                    self.fail("The debug interface isn't ready")
+            tap.select_user.assert_called_once_with()
+            tap.load.assert_not_called()
 
     def test_windows_problem_requires_a_matching_port(self):
         old="Port_#0012.Hub_#0001"

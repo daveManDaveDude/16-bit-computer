@@ -5,7 +5,7 @@ from contextlib import contextmanager, suppress
 import time
 
 from .board import connect
-from .tang import Link
+from .tang import Link, usb_pair
 
 
 def report(common=0, game=0, char=0, point=None):
@@ -383,19 +383,20 @@ def window(uart,work=None):
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--serial",help="Tang USB debugger serial without A/B suffix")
-    ap.add_argument("--folder",help="the folder mounted by Beacon Desktop.cmd")
+    ap.add_argument("--folder",help="folder to mount at startup or reconnect to the running desktop")
     ap.add_argument("--check",action="store_true",help="test the UART with a neutral report and exit")
     args=ap.parse_args()
     try:
-        with connect(args.serial) as board:
+        serial=usb_pair(args.serial)
+        with connect(serial,wait_startup=True) as board:
             version=board.ask(0x5004)[5:]
         if version==[0x4702,0x534c]:
             from .beacon import control,DEFAULT
-            control(args.serial,args.folder or DEFAULT,check=args.check)
+            control(serial,args.folder or DEFAULT,check=args.check)
             return
         if args.folder:
             raise OSError("Use Beacon Desktop.cmd with this folder first.")
-        with serial_input(args.serial) as uart:
+        with serial_input(serial) as uart:
             print("Connected to Beacon. Keyboard and mouse use USB UART B at 115200.")
             if not args.check:
                 window(uart)

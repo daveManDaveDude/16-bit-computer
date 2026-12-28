@@ -9,11 +9,18 @@
 ## Start with Beacon 2
 
 Extract the ZIP. Open **build/Beacon.html** in a browser to try the desktop
-offline. On a Tang Nano 20K connected by USB and HDMI, run **Beacon
-Desktop.cmd** on Windows. Keep the PC input window focused, press **F11**
-and switch to the Tang's HDMI input. Use **Keyboard and Mouse.cmd** to
-reconnect without restarting. The desktop runs in temporary SRAM. Power
-cycling brings back the installed startup image.
+offline. On a Tang Nano 20K connected by USB and HDMI, use the screen to
+choose your Windows launcher.
+
+* **Waiting for the PC system disc** or **lighthouse desktop**. Run only
+  **Keyboard and Mouse.cmd**. It supplies the desktop and your files on
+  first connection and resumes a running session on later connections.
+* **Sundiver title**. Run **Beacon Desktop.cmd** for a fresh desktop in
+  temporary SRAM. To boot Beacon at every power-up, follow the
+  [one-time installation guide](docs/startup.md).
+
+Keep the PC input window focused, press **F11** and switch to the Tang's
+HDMI input.
 
 * Click **Sum.gl** in System disc and press **F5**. Forge compiles the
   editor text on the G16. The answer is **02026** or **07EA** in hex.
@@ -59,12 +66,15 @@ pause or two and a half seconds for Beacon.
 | **Beacon Desktop.cmd** | 650B | Start the 720p desktop in SRAM with HDMI sound, a PC folder and the on-board compiler. |
 | **Load HDMI Sound.cmd** | D863 | Try the game in SRAM at 720p60 with [48 kHz stereo effects](docs/audio.md) through the TV. |
 | **Load FPGA.cmd** | BDD7 | Try Workshop in SRAM, with video-only output, a compiler and replaceable cartridges. |
+| **Flash Beacon.cmd** | 650B | [Install Beacon 2](docs/startup.md). After power-up, run **Keyboard and Mouse.cmd** for the desktop. |
 | **Flash Startup.cmd** | D863 | [Install the TV image](docs/startup.md) to start automatically at power-up. |
 | **Save Editor Copy.cmd** | 650B | Recover a text copy from a powered desktop with the input window closed. |
-| **Keyboard and Mouse.cmd** | All three | [Control Beacon](docs/input.md) over the existing USB cable. |
+| **Keyboard and Mouse.cmd** | All three | [Connect the controls](docs/input.md) over the existing USB cable. On 650B it also supplies the system disc. |
 | **Check Tang USB.cmd** | All three | [Check the USB connection](docs/input.md#if-windows-cannot-find-the-tang) without starting a new session. |
 
-D863 and BDD7 run the same Sundiver and Beacon 1.1 ROM. 650B launches it from the desktop. Only the explicit
+The four-digit IDs are hexadecimal checksums of the FPGA builds. The
+board reports this value as USERCODE. D863 and BDD7 run the same Sundiver
+and Beacon 1.1 ROM. 650B launches it from the desktop. Only the explicit
 flash or restore commands replace the startup image. They take a verified
 local backup first. **Keep USB power connected until verification finishes.**
 You can try any temporary build and cycle power to return to the
