@@ -1,5 +1,7 @@
 # Project Genesis
 
+**100% vibe coded by Astra 6.3**
+
 I built this to explore the art of the possible. It’s just a bit of fun
 and isn’t meant for everyday use.
 
