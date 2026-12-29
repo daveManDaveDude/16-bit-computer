@@ -1,5 +1,11 @@
 # Project Genesis
 
+I built this to explore the art of the possible. It’s just a bit of fun
+and isn’t meant for everyday use.
+
+That said, if you’ve got a Tang Nano 20K and fancy a super limited OS,
+a very limited programming language and a [game of DOOM](docs/dock.md), enjoy!
+
 **A 16-bit computer for the Tang Nano 20K, a 720p desktop, a browser workbench and a game written in its own language.**
 
 [Download Genesis 16](https://github.com/daveManDaveDude/16-bit-computer/raw/refs/heads/main/release/Genesis16.zip) · [Beacon 2 guide](docs/desktop.md) · [Play guide](docs/play.md) · [Trace the ship](docs/lab.md) · [Engineering journal](docs/journal.md) · [Hardware and ISA](docs/architecture.md) · [Glimmer](docs/glimmer.md) · [Verification](docs/testing.md)

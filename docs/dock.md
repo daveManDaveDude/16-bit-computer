@@ -152,6 +152,14 @@ D16 reports in response. The input launcher can select UART B even
 when the programming interface is busy. Channel A is for independent
 diagnostics, setup and explicit document recovery. During play the PC sends no game data, video, audio or files.
 
+## Verified installation
+
+On the Tang Nano 20K, **EDFB** passed a full 8 MiB flash comparison
+and a cold start with no loader. The desktop appeared with the local
+disc mounted. All four saved files and the editor size matched the
+backup. With the PC sending input only, the HDMI 2 test covered a click
+on D16, movement, firing, sound, F12 and the desktop pointer after return.
+
 ## Reproduce the tests
 
 Run in the project root. In a clean source checkout, run

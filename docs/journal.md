@@ -1598,3 +1598,28 @@ without registering a proprietary tool licence.
   The complete 8,388,608-byte comparison passed. The Tang restarted
   from flash with DONE, USERCODE EDFB, a mounted disc, the normal font
   and no startup errors. The control window remained closed.
+* On a real cold start the owner saw the lighthouse, D16 beside
+  Calculator and Flash before any PC launcher was open. Then read back
+  USERCODE EDFB with the expected desktop signature FFE2099A. All four
+  saved documents and the display preferences matched the verified
+  pre-installation image. The normal input launcher accepted a neutral
+  report and its keyboard and mouse window opened. The gate-level
+  hand-off test independently ran 1,485,125 instructions through 5,175
+  NANDs, including a click, menu exit, F4, F12 and editor undo.
+* The owner then clicked D16 from the cold-booted desktop and confirmed
+  movement, fire, steady picture and sound, F12 and the desktop pointer.
+  Read the board status after the return. The disc was mounted, with
+  448 input reports accepted, none rejected and no hardware errors.
+  Left EDFB running with the same input-only window open. No further
+  physical tests are needed for this installation.
+
+### 29 December 2026 · Full episode in the hardware simulator
+
+* Replayed all 11,088 inputs across nine maps in the full Verilog
+  simulations of EDFB and the experimental 5587 cache design. Both
+  matched the reference checksums for every game frame and every
+  corresponding 720p picture decoded from HDMI.
+* EDFB completed the test in 30,268 HDMI scans and 5587 in 28,725.
+  Both returned to Beacon with F12, preserved the pending edit and
+  compiled program, and passed the undo and Sundiver checks. EDFB
+  remains the version tested on the TV and installed on the Tang.
